@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyNutrient - Device Health</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../Css/Device.css">
+</head>
+<body>
+
+<div class="dashboard-container">
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <img src="../Icon/logo.png" alt="MyNutrient Logo"> 
+        </div>
+
+        <div class="user-profile-card">
+            <div class="avatar-circle" id="userAvatar"></div> 
+            <span class="user-name" id="userName">Loading...</span> 
+            <span class="notification-icon">🔔</span>
+        </div>
+
+        <nav class="sidebar-nav">
+            <a href="Dashboard.html" class="nav-item">REAL-TIME DATA</a>
+            <a href="Analysis.html" class="nav-item">ANALYSIS</a>
+            <a href="#" class="nav-item active">DEVICE HEALTH</a>
+        </nav>
+
+        <button class="logout-btn" id="logoutBtn">LOG OUT</button>
+    </aside>
+
+    <main class="main-body">
+        <header class="main-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px;">
+            <h2 style="font-size: 24px; color: var(--text-main);">Hardware Management</h2>
+            <div class="status-badge">
+                <span class="pulse-dot"></span>
+                System Live
+            </div>
+        </header>
+
+        <section class="device-grid">
+            <div class="hardware-card">
+                <div class="card-top">
+                    <div class="info-group">
+                        <h4>Soil Node Sensor #1</h4>
+                        <p class="device-id">Device Code: <span id="displayDeviceCode">AGRI-FBED7</span></p>
+                    </div>
+                    <div class="status-tag">Connected</div>
+                </div>
+
+                <div class="metrics-list">
+                    <div class="metric-row">
+                        <div class="metric-label">
+                            <span>Battery Health</span>
+                            <span class="metric-value">88%</span>
+                        </div>
+                        <div class="bar-container">
+                            <div class="bar-fill battery" style="width: 88%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="metric-row">
+                        <div class="metric-label">
+                            <span>WiFi Strength</span>
+                            <span class="metric-value">Excellent</span>
+                        </div>
+                        <div class="bar-container">
+                            <div class="bar-fill signal" style="width: 95%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card-bottom">
+                    <div class="sync-info">
+                        <small>Last Update: 2 minutes ago</small>
+                    </div>
+                    <button class="action-btn">Ping Hardware</button>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script type="module" src="../JavaScript/Device.js"></script>
+
+</body>
+</html>

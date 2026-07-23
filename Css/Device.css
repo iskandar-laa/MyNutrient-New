@@ -1,0 +1,159 @@
+:root {
+    /* Soft, muted natural palette */
+    --bg-soft-sage: #f0f4f2;    /* Very light, soft sage green background */
+    --sidebar-glass: rgba(26, 174, 112, 0.08); /* Soft teal tint */
+    --accent-teal: #1aae70;     /* Your primary brand color from the image */
+    --text-dark: #2d3436;       /* Dark charcoal for soft contrast */
+    --text-muted: #636e72;
+    --card-white: #ffffff;
+}
+
+body {
+    margin: 0;
+    font-family: 'Inter', sans-serif;
+    background-color: var(--bg-soft-sage);
+    color: var(--text-dark);
+    zoom: 0.95; 
+}
+
+.dashboard-container {
+    display: flex;
+    min-height: 100vh;
+}
+
+/* --- Soft Sidebar --- */
+.sidebar {
+    width: 240px;
+    background: white; /* Clean white sidebar */
+    padding: 25px 20px;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid #e0e6e3;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+}
+
+.sidebar-brand img {
+    width: 140px; 
+    margin-bottom: 30px;
+    object-fit: contain;
+}
+
+.user-profile-card {
+    display: flex;
+    align-items: center;
+    background: var(--bg-soft-sage);
+    padding: 12px;
+    border-radius: 12px;
+    margin-bottom: 35px;
+}
+
+.avatar-circle {
+    width: 35px;
+    height: 35px;
+    border-radius: 50%;
+    background-color: #fff;
+    border: 2px solid var(--accent-teal);
+    margin-right: 10px;
+}
+
+/* --- Navigation with Soft Tones --- */
+.nav-item {
+    display: block;
+    padding: 14px;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 13px;
+    margin-bottom: 8px;
+    border-radius: 10px;
+    color: var(--text-muted);
+    transition: all 0.3s ease;
+}
+
+.nav-item:not(.active):hover {
+    background: var(--sidebar-glass);
+    color: var(--accent-teal);
+}
+
+.nav-item.active { 
+    background: var(--accent-teal);
+    color: white; 
+    box-shadow: 0 4px 12px rgba(26, 174, 112, 0.25);
+}
+
+/* --- Main Layout --- */
+.main-body {
+    flex: 1;
+    padding: 40px;
+}
+
+/* --- Soft Shadow Cards --- */
+.hardware-card {
+    background: var(--card-white);
+    border-radius: 20px;
+    padding: 25px;
+    border: 1px solid #e0e6e3;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.03); /* Very soft shadow */
+    transition: 0.3s ease;
+}
+
+.hardware-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 15px 35px rgba(26, 174, 112, 0.1);
+    border-color: var(--accent-teal);
+}
+
+.status-tag {
+    background: #e8f7f0;
+    color: var(--accent-teal);
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+/* --- Progress Bars --- */
+.bar-container {
+    height: 10px;
+    background: #f1f3f2;
+    border-radius: 5px;
+    margin-top: 8px;
+    overflow: hidden;
+}
+
+.bar-fill.battery { 
+    background: linear-gradient(90deg, #1aae70, #2ecc71);
+}
+
+.bar-fill.signal { 
+    background: linear-gradient(90deg, #3498db, #5dade2);
+}
+
+.action-btn {
+    background: white;
+    border: 1.5px solid var(--accent-teal);
+    color: var(--accent-teal);
+    padding: 10px 20px;
+    border-radius: 30px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.action-btn:hover {
+    background: var(--accent-teal);
+    color: white;
+}
+
+.logout-btn {
+    margin-top: auto;
+    background: #2d3436;
+    color: white;
+    border: none;
+    padding: 12px;
+    border-radius: 10px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.3s;
+}

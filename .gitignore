@@ -1,0 +1,10 @@
+# Environment variables
+.env
+
+# Service account / Firebase keys
+*.json
+!package.json
+!package-lock.json
+
+# Node modules
+node_modules/

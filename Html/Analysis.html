@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyNutrient - Analysis</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../Css/Analysis.css">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<div class="dashboard-container">
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <img src="../Icon/logo.png" alt="MyNutrient Logo">
+        </div>
+
+        <div class="user-profile-card">
+            <div class="avatar-circle" id="userAvatar"></div>
+            <span class="user-name" id="userName">Loading...</span>
+            <span class="notification-icon">🔔</span>
+        </div>
+
+        <nav class="sidebar-nav">
+            <a href="Dashboard.html" class="nav-item">REAL-TIME DATA</a>
+            <a href="#" class="nav-item active">ANALYSIS</a>
+            <a href="Device.html" class="nav-item">DEVICE HEALTH</a>
+        </nav>
+
+        <button class="logout-btn" id="logoutBtn">LOG OUT</button>
+    </aside>
+
+    <main class="main-body">
+        <header class="content-header">
+            <div class="filter-dropdown" id="calendarTrigger" style="cursor: pointer;">
+                <span class="calendar-icon">📅</span>
+                <div class="filter-text">
+                    <label>Filter Periode</label>
+                    <span id="dateDisplay">17 April 2020 - 21 May 2020</span>
+                </div>
+                <span class="arrow-down">▼</span>
+                <input type="text" id="dateInput" style="display:none;">
+            </div>
+        </header>
+
+        <section class="analysis-card">
+            <div class="card-header">
+                <div class="title-group">
+                    <h4>MONTHLY ANALYSIS</h4>
+                </div>
+                <button class="view-report-btn" id="refreshAiBtn">Refresh AI Report</button>
+            </div>
+
+            <div class="chart-wrapper">
+                <canvas id="analysisDonutChart"></canvas>
+            </div>
+
+            <div class="analysis-legend">
+                <div class="legend-item"><span class="dot nutrient"></span> NUTRIENT <span class="percent" id="legendNutrient">40%</span></div>
+                <div class="legend-item"><span class="dot cost"></span> COST <span class="percent" id="legendCost">32%</span></div>
+                <div class="legend-item"><span class="dot weather"></span> WEATHER <span class="percent" id="legendWeather">28%</span></div>
+            </div>
+        </section>
+
+        <section class="recommend-card">
+            <div class="recommend-header">
+                <div>
+                    <h4>AI FERTILIZER RECOMMENDATION</h4>
+                    <p class="sub-label">DAY-BY-DAY INSIGHT FROM REAL-TIME DEVICE DATA</p>
+                </div>
+                <span class="ai-badge">Gemini</span>
+            </div>
+
+            <div class="ai-status" id="aiStatus">Loading AI recommendation...</div>
+
+            <div class="ai-summary-box">
+                <h5>Overall Summary</h5>
+                <p id="aiOverallSummary">Waiting for analysis...</p>
+            </div>
+
+            <div class="ai-grid">
+                <div class="ai-mini-card">
+                    <span>Recommended Type</span>
+                    <strong id="aiRecommendedType">--</strong>
+                </div>
+                <div class="ai-mini-card">
+                    <span>Recommended Quantity</span>
+                    <strong id="aiRecommendedQuantity">--</strong>
+                </div>
+                <div class="ai-mini-card">
+                    <span>Application Timing</span>
+                    <strong id="aiApplicationTiming">--</strong>
+                </div>
+                <div class="ai-mini-card">
+                    <span>Risk Alert</span>
+                    <strong id="aiRiskAlert">--</strong>
+                </div>
+            </div>
+
+            <div class="ai-summary-box">
+                <h5>Reasoning</h5>
+                <p id="aiReasoning">--</p>
+            </div>
+
+            <div class="ai-summary-box">
+                <h5>Cost Advice</h5>
+                <p id="aiCostAdvice">--</p>
+            </div>
+
+            <div class="ai-summary-box">
+                <h5>Daily Insight</h5>
+                <ul class="ai-insight-list" id="aiDailyInsight">
+                    <li>No data yet.</li>
+                </ul>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script type="module" src="../JavaScript/Analysis.js"></script>
+
+</body>
+</html>

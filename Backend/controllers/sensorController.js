@@ -1,0 +1,139 @@
+const db = require("../firebase");
+
+const toNumberOrNull = (value) => {
+  if (value === undefined || value === null || value === "") return null;
+  const num = Number(value);
+  return Number.isNaN(num) ? null : num;
+};
+
+const formatSensorDoc = (doc) => {
+  const data = doc.data();
+
+  return {
+    id: doc.id,
+    soil_ph: data.soil_ph ?? 0,
+    moisture: data.moisture ?? 0,
+    soil_temp: data.soil_temp ?? 0,
+    soilTemp: data.soil_temp ?? 0, // frontend compatibility
+    conductivity_ec: data.conductivity_ec ?? 0,
+    nitrogen: data.nitrogen ?? 0,
+    phosphorus: data.phosphorus ?? 0,
+    potassium: data.potassium ?? 0,
+    rain: data.rain ?? 0,
+    latitude: data.latitude ?? null,
+    longitude: data.longitude ?? null,
+    created_at: data.created_at ?? null
+  };
+};
+
+const addSensorData = async (req, res) => {
+  try {
+    const {
+      soil_ph,
+      moisture,
+      soil_temp,
+      conductivity_ec,
+      nitrogen,
+      phosphorus,
+      potassium,
+      rain,
+      latitude,
+      longitude
+    } = req.body;
+
+    const parsedSoilPh = toNumberOrNull(soil_ph);
+    const parsedMoisture = toNumberOrNull(moisture);
+    const parsedSoilTemp = toNumberOrNull(soil_temp);
+    const parsedEC = toNumberOrNull(conductivity_ec);
+    const parsedNitrogen = toNumberOrNull(nitrogen);
+    const parsedPhosphorus = toNumberOrNull(phosphorus);
+    const parsedPotassium = toNumberOrNull(potassium);
+    const parsedRain = toNumberOrNull(rain); // 0 = not raining, 1 = raining
+    const parsedLatitude = toNumberOrNull(latitude);
+    const parsedLongitude = toNumberOrNull(longitude);
+
+    if (parsedSoilPh === null || parsedMoisture === null || parsedSoilTemp === null) {
+      return res.status(400).json({
+        error: "soil_ph, moisture, and soil_temp are required and must be valid numbers"
+      });
+    }
+
+    const newData = {
+      soil_ph: parsedSoilPh,
+      moisture: parsedMoisture,
+      soil_temp: parsedSoilTemp,
+      conductivity_ec: parsedEC ?? 0,
+      nitrogen: parsedNitrogen ?? 0,
+      phosphorus: parsedPhosphorus ?? 0,
+      potassium: parsedPotassium ?? 0,
+      rain: parsedRain ?? 0,
+      latitude: parsedLatitude,
+      longitude: parsedLongitude,
+      created_at: new Date()
+    };
+
+    const docRef = await db.collection("sensor_data").add(newData);
+
+    res.status(201).json({
+      message: "Sensor data saved successfully",
+      id: docRef.id,
+      data: newData
+    });
+  } catch (error) {
+    console.error("Error adding sensor data:", error);
+    res.status(500).json({
+      error: "Failed to save sensor data"
+    });
+  }
+};
+
+const getLatestSensorData = async (req, res) => {
+  try {
+    const snapshot = await db
+      .collection("sensor_data")
+      .orderBy("created_at", "desc")
+      .limit(1)
+      .get();
+
+    if (snapshot.empty) {
+      return res.status(404).json({
+        error: "No sensor data found"
+      });
+    }
+
+    const latestDoc = snapshot.docs[0];
+    res.json(formatSensorDoc(latestDoc));
+  } catch (error) {
+    console.error("Error fetching latest sensor data:", error);
+    res.status(500).json({
+      error: "Failed to fetch latest sensor data"
+    });
+  }
+};
+
+const getSensorHistory = async (req, res) => {
+  try {
+    const limit = Number(req.query.limit) || 20;
+
+    const snapshot = await db
+      .collection("sensor_data")
+      .orderBy("created_at", "desc")
+      .limit(limit)
+      .get();
+
+    const history = snapshot.docs.map(formatSensorDoc).reverse();
+
+    res.json(history);
+  } catch (error) {
+    console.error("Error fetching sensor history:", error);
+    res.status(500).json({
+      error: "Failed to fetch sensor history"
+    });
+  }
+};
+
+module.exports = {
+  addSensorData,
+  getLatestSensorData,
+  getSensorHistory
+};
