@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monthly Cost</title>
+    <link rel="icon" type="image/png" href="../Icon/logo.png">
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Flatpickr (Required for dashboard calendar function) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+    <!-- Dashboard CSS handles the topbar, sidebar, and background color -->
+    <link rel="stylesheet" href="../css/Dashboard.css">
+    <!-- Cost CSS handles your specific calendar and summary cards -->
+    <link rel="stylesheet" href="../Css/cost.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<div class="dashboard-container">
+
+    <!-- ================= TOP BAR ================= -->
+    <header class="topbar">
+    
+        <div class="sidebar-brand">
+            <img src="../Icon/logo.png" alt="MyNutrient Logo">
+        </div>
+
+        <!-- Orange Filter Pill -->
+        <div class="filter-dropdown" id="calendarTrigger">
+            <svg class="calendar-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            <div class="filter-text">
+                <label>MONTHLY COST</label>
+                <span id="currentMonthDisplay">July 2026</span>
+            </div>
+            <svg class="arrow-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+            <input type="text" id="dateInput" style="display:none;">
+        </div>
+
+        <div class="topbar-right">
+            <div class="notification-wrap">
+                <button class="icon-btn" id="notificationBtn" aria-label="Alerts">
+                    <svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10 21a2 2 0 004 0"/></svg>
+                    <span class="notification-dot" id="notificationDot" style="display:none;"></span>
+                </button>
+
+                <div class="notification-panel" id="notificationPanel" hidden>
+                    <p class="notification-panel-title">Alerts</p>
+                    <ul id="notificationList"></ul>
+                </div>
+            </div>
+
+            <div class="profile-wrap" id="profileWrap">
+                <div class="user-profile-card" id="profileTrigger">
+                    <div class="avatar-circle" id="userAvatar"></div>
+                    <span class="user-name" id="userName">Loading...</span>
+                    <svg class="profile-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+                </div>
+
+                <div class="profile-menu" id="profileMenu" hidden>
+                    <button class="profile-menu-item" id="openSettingsBtn" type="button">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.6-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.6V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.6 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.6 1z"/></svg>
+                        Settings
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ================= BODY ROW ================= -->
+    <div class="body-row">
+
+        <!-- ================= SIDEBAR ================= -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="Dashboard.html" class="nav-item" title="Dashboard">
+                    <svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>
+                </a>
+                <a href="Analysis.html" class="nav-item" title="Analysis">
+                    <svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="7" width="4" height="13"/><rect x="16" y="3" width="4" height="17"/></svg>
+                </a>
+                <a href="Device.html" class="nav-item" title="Device health">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+                </a>
+                <a href="Cost.html" class="nav-item active" title="Cost">
+                    <svg viewBox="0 0 24 24"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                </a>
+            </nav>
+
+            <div class="sidebar-bottom">
+                <!-- Using the same settings icon/button as the dashboard sidebar -->
+                <button class="nav-item" id="openSettingsBtn2" title="Settings">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.6-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.6V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.6 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.6 1z"/></svg>
+                </button>
+                <button class="nav-item logout-btn" title="Log out">
+                    <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+                </button>
+            </div>
+        </aside>
+
+        <!-- ================= MAIN ================= -->
+        <main class="main-body">
+            <!-- SUMMARY -->
+            <section class="cost-summary">
+                <div class="summary-card">
+                    <div>
+                        <h2>Total Spending</h2>
+                        <h1 id="monthlyTotal">RM 0.00</h1>
+                        <p id="transactionCount">0 Transactions</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- CALENDAR -->
+            <section class="calendar-card card">
+                <div class="calendar-header">
+                    <button id="prevMonth">◀</button>
+                    <h2 id="calendarTitle">July 2026</h2>
+                    <button id="nextMonth">▶</button>
+                </div>
+
+                <!-- DAYS -->
+                <div class="weekdays">
+                    <div>Sun</div>
+                    <div>Mon</div>
+                    <div>Tue</div>
+                    <div>Wed</div>
+                    <div>Thu</div>
+                    <div>Fri</div>
+                    <div>Sat</div>
+                </div>
+
+                <!-- GENERATED -->
+                <div id="calendarGrid" class="calendar-grid"></div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<!-- ================= SETTINGS MODAL ================= -->
+<div class="modal-overlay" id="settingsOverlay" hidden>
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>Edit profile</h3>
+            <button class="modal-close" id="settingsCloseBtn" type="button" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="modal-body">
+            <div class="settings-avatar-row">
+                <div class="settings-avatar-preview" id="settingsAvatarPreview"></div>
+                <div>
+                    <button class="btn-secondary" id="settingsChoosePhotoBtn" type="button">Change photo</button>
+                    <input type="file" id="settingsPhotoInput" accept="image/*" style="display:none;">
+                </div>
+            </div>
+
+            <label class="settings-label" for="settingsNameInput">Display name</label>
+            <input type="text" id="settingsNameInput" class="settings-input" placeholder="Your name">
+
+            <p class="settings-status" id="settingsStatus"></p>
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn-secondary" id="settingsCancelBtn" type="button">Cancel</button>
+            <button class="btn-primary" id="settingsSaveBtn" type="button">Save changes</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= COST INPUT MODAL ================= -->
+<div class="modal-overlay" id="costModal" hidden>
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 id="costModalTitle">Add Cost</h3>
+            <button class="modal-close" id="costModalCloseBtn" type="button" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="modal-body">
+            <label class="settings-label" for="costInput">Amount (RM)</label>
+            <input type="number" id="costInput" class="settings-input" placeholder="0.00" step="0.01">
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn-secondary" id="costModalCancelBtn" type="button">Cancel</button>
+            <button class="btn-primary" id="costModalSaveBtn" type="button">Save</button>
+        </div>
+    </div>
+</div>
+
+<script type="module" src="../JavaScript/cost.js"></script>
+
+<!-- Quick script to make sure the sidebar settings button also works -->
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const sidebarSettingsBtn = document.getElementById("openSettingsBtn2");
+        const mainSettingsBtn = document.getElementById("openSettingsBtn");
+        
+        if (sidebarSettingsBtn && mainSettingsBtn) {
+            sidebarSettingsBtn.addEventListener("click", () => {
+                mainSettingsBtn.click();
+            });
+        }
+    });
+</script>
+
+</body>
+</html>

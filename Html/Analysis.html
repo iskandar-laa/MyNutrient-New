@@ -4,124 +4,227 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MyNutrient - Analysis</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../Css/Analysis.css">
-
+    <link rel="icon" type="image/png" href="../Icon/logo.png">
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Flatpickr for Calendar -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    
+    <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="../css/Dashboard.css">
+    <link rel="stylesheet" href="../Css/Analysis.css">
 </head>
 <body>
 
 <div class="dashboard-container">
-    <aside class="sidebar">
+
+    <!-- ================= TOP BAR ================= -->
+    <header class="topbar">
+    
+
         <div class="sidebar-brand">
             <img src="../Icon/logo.png" alt="MyNutrient Logo">
         </div>
 
-        <div class="user-profile-card">
-            <div class="avatar-circle" id="userAvatar"></div>
-            <span class="user-name" id="userName">Loading...</span>
-            <span class="notification-icon">🔔</span>
+        <div class="filter-dropdown" id="calendarTrigger">
+            <svg class="calendar-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            <div class="filter-text">
+                <label>Filter Periode</label>
+                <span id="dateDisplay">Loading dates...</span>
+            </div>
+            <svg class="arrow-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+            <input type="text" id="dateInput" style="display:none;">
         </div>
 
-        <nav class="sidebar-nav">
-            <a href="Dashboard.html" class="nav-item">REAL-TIME DATA</a>
-            <a href="#" class="nav-item active">ANALYSIS</a>
-            <a href="Device.html" class="nav-item">DEVICE HEALTH</a>
-        </nav>
+        <div class="topbar-right">
+            <div class="notification-wrap">
+                <button class="icon-btn" id="notificationBtn" aria-label="Alerts" title="No active alerts">
+                    <svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10 21a2 2 0 004 0"/></svg>
+                    <span class="notification-dot" id="notificationDot" style="display:none;"></span>
+                </button>
 
-        <button class="logout-btn" id="logoutBtn">LOG OUT</button>
-    </aside>
-
-    <main class="main-body">
-        <header class="content-header">
-            <div class="filter-dropdown" id="calendarTrigger" style="cursor: pointer;">
-                <span class="calendar-icon">📅</span>
-                <div class="filter-text">
-                    <label>Filter Periode</label>
-                    <span id="dateDisplay">17 April 2020 - 21 May 2020</span>
+                <div class="notification-panel" id="notificationPanel" hidden>
+                    <p class="notification-panel-title">Alerts</p>
+                    <ul id="notificationList">
+                        <li class="notification-empty">No active alerts.</li>
+                    </ul>
                 </div>
-                <span class="arrow-down">▼</span>
-                <input type="text" id="dateInput" style="display:none;">
             </div>
-        </header>
 
-        <section class="analysis-card">
-            <div class="card-header">
-                <div class="title-group">
-                    <h4>MONTHLY ANALYSIS</h4>
+            <div class="profile-wrap" id="profileWrap">
+                <div class="user-profile-card" id="profileTrigger">
+                    <div class="avatar-circle" id="userAvatar"></div>
+                    <span class="user-name" id="userName">Loading...</span>
+                    <svg class="profile-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
                 </div>
-                <button class="view-report-btn" id="refreshAiBtn">Refresh AI Report</button>
-            </div>
 
-            <div class="chart-wrapper">
-                <canvas id="analysisDonutChart"></canvas>
+                <div class="profile-menu" id="profileMenu" hidden>
+                    <button class="profile-menu-item" id="openSettingsBtn" type="button">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.6-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.6V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.6 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.6 1z"/></svg>
+                        Settings
+                    </button>
+                </div>
             </div>
+        </div>
+    </header>
 
-            <div class="analysis-legend">
-                <div class="legend-item"><span class="dot nutrient"></span> NUTRIENT <span class="percent" id="legendNutrient">40%</span></div>
-                <div class="legend-item"><span class="dot cost"></span> COST <span class="percent" id="legendCost">32%</span></div>
-                <div class="legend-item"><span class="dot weather"></span> WEATHER <span class="percent" id="legendWeather">28%</span></div>
+    <!-- ================= BODY ROW ================= -->
+    <div class="body-row">
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="Dashboard.html" class="nav-item" title="Dashboard">
+                    <svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>
+                </a>
+                <a href="Analysis.html" class="nav-item active" title="Analysis">
+                    <svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="7" width="4" height="13"/><rect x="16" y="3" width="4" height="17"/></svg>
+                </a>
+                <a href="Device.html" class="nav-item" title="Device health">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+                </a>
+                <a href="Cost.html" class="nav-item" title="Cost">
+        <svg viewBox="0 0 24 24"><line x1="12" y1="2" x2="12" y2="22"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+    </a>
+            </nav>
+
+            <div class="sidebar-bottom">
+                <button class="nav-item" id="sidebarSettingsBtn" title="Settings">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.6-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.6V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.6 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.6 1z"/></svg>
+                </button>
+                <button class="nav-item logout-btn" id="logoutBtn" title="Log out">
+                    <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+                </button>
             </div>
-        </section>
+        </aside>
 
-        <section class="recommend-card">
-            <div class="recommend-header">
+        <!-- MAIN CONTENT (Grid Layout) -->
+        <main class="main-body">
+
+            <!-- Left Side: CHART -->
+            <section class="card analysis-card">
+                <div class="card-header">
+                    <div class="title-group">
+                        <h4>MONTHLY ANALYSIS</h4>
+                    </div>
+                    <button class="view-report-btn" id="refreshAiBtn">Refresh AI Report</button>
+                </div>
+
+                <div class="chart-wrapper">
+                    <canvas id="analysisDonutChart"></canvas>
+                </div>
+
+                <div class="analysis-legend">
+                    <div class="legend-item"><span class="dot nutrient"></span> NUTRIENT <span class="percent" id="legendNutrient">0%</span></div>
+                    <div class="legend-item"><span class="dot cost"></span> COST <span class="percent" id="legendCost">0%</span></div>
+                    <div class="legend-item"><span class="dot weather"></span> WEATHER <span class="percent" id="legendWeather">0%</span></div>
+                </div>
+            </section>
+
+            <!-- Right Side: AI RECOMMENDATIONS -->
+            <section class="card recommend-card">
+                <div class="recommend-header">
+                    <div>
+                        <h4>AI FERTILIZER RECOMMENDATION</h4>
+                        <p class="sub-label">DAY-BY-DAY INSIGHT FROM REAL-TIME DEVICE DATA</p>
+                    </div>
+                    <span class="ai-badge">Gemini</span>
+                </div>
+
+                <div class="ai-status" id="aiStatus">Loading AI recommendation...</div>
+
+                <div class="ai-summary-box">
+                    <h5>Overall Summary</h5>
+                    <p id="aiOverallSummary">Waiting for analysis...</p>
+                </div>
+
+                <div class="ai-grid">
+                    <div class="ai-mini-card">
+                        <span>Recommended Type</span>
+                        <strong id="aiRecommendedType">--</strong>
+                    </div>
+                    <div class="ai-mini-card">
+                        <span>Recommended Quantity</span>
+                        <strong id="aiRecommendedQuantity">--</strong>
+                    </div>
+                    <div class="ai-mini-card">
+                        <span>Application Timing</span>
+                        <strong id="aiApplicationTiming">--</strong>
+                    </div>
+                    <div class="ai-mini-card">
+                        <span>Risk Alert</span>
+                        <strong id="aiRiskAlert">--</strong>
+                    </div>
+                </div>
+
+                <div class="ai-summary-box">
+                    <h5>Reasoning</h5>
+                    <p id="aiReasoning">--</p>
+                </div>
+
+                <div class="ai-summary-box">
+                    <h5>Cost Advice</h5>
+                    <p id="aiCostAdvice">--</p>
+                </div>
+
+                <div class="ai-summary-box">
+                    <h5>Daily Insight</h5>
+                    <ul class="ai-insight-list" id="aiDailyInsight">
+                        <li>No data yet.</li>
+                    </ul>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<!-- ================= SETTINGS MODAL ================= -->
+<div class="modal-overlay" id="settingsOverlay" hidden>
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>Edit profile</h3>
+            <button class="modal-close" id="settingsCloseBtn" type="button" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="modal-body">
+            <div class="settings-avatar-row">
+                <div class="settings-avatar-preview" id="settingsAvatarPreview"></div>
                 <div>
-                    <h4>AI FERTILIZER RECOMMENDATION</h4>
-                    <p class="sub-label">DAY-BY-DAY INSIGHT FROM REAL-TIME DEVICE DATA</p>
-                </div>
-                <span class="ai-badge">Gemini</span>
-            </div>
-
-            <div class="ai-status" id="aiStatus">Loading AI recommendation...</div>
-
-            <div class="ai-summary-box">
-                <h5>Overall Summary</h5>
-                <p id="aiOverallSummary">Waiting for analysis...</p>
-            </div>
-
-            <div class="ai-grid">
-                <div class="ai-mini-card">
-                    <span>Recommended Type</span>
-                    <strong id="aiRecommendedType">--</strong>
-                </div>
-                <div class="ai-mini-card">
-                    <span>Recommended Quantity</span>
-                    <strong id="aiRecommendedQuantity">--</strong>
-                </div>
-                <div class="ai-mini-card">
-                    <span>Application Timing</span>
-                    <strong id="aiApplicationTiming">--</strong>
-                </div>
-                <div class="ai-mini-card">
-                    <span>Risk Alert</span>
-                    <strong id="aiRiskAlert">--</strong>
+                    <button class="btn-secondary" id="settingsChoosePhotoBtn" type="button">Change photo</button>
+                    <input type="file" id="settingsPhotoInput" accept="image/*" style="display:none;">
                 </div>
             </div>
 
-            <div class="ai-summary-box">
-                <h5>Reasoning</h5>
-                <p id="aiReasoning">--</p>
-            </div>
+            <label class="settings-label" for="settingsNameInput">Display name</label>
+            <input type="text" id="settingsNameInput" class="settings-input" placeholder="Your name">
 
-            <div class="ai-summary-box">
-                <h5>Cost Advice</h5>
-                <p id="aiCostAdvice">--</p>
-            </div>
+            <p class="settings-status" id="settingsStatus"></p>
+        </div>
 
-            <div class="ai-summary-box">
-                <h5>Daily Insight</h5>
-                <ul class="ai-insight-list" id="aiDailyInsight">
-                    <li>No data yet.</li>
-                </ul>
-            </div>
-        </section>
-    </main>
+        <div class="modal-footer">
+            <button class="btn-secondary" id="settingsCancelBtn" type="button">Cancel</button>
+            <button class="btn-primary" id="settingsSaveBtn" type="button">Save changes</button>
+        </div>
+    </div>
 </div>
 
 <script type="module" src="../JavaScript/Analysis.js"></script>
+
+<!-- Connect Sidebar Settings Button to Modal -->
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const sidebarBtn = document.getElementById("sidebarSettingsBtn");
+        const mainBtn = document.getElementById("openSettingsBtn");
+        
+        if (sidebarBtn && mainBtn) {
+            sidebarBtn.addEventListener("click", () => mainBtn.click());
+        }
+    });
+</script>
 
 </body>
 </html>

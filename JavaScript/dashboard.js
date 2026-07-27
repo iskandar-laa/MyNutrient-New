@@ -1,11 +1,13 @@
 import { auth, db } from "./Firebase.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-import { doc, onSnapshot, getDoc, collection, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { doc, onSnapshot, setDoc, collection, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 let phChart;
 let flatpickrInstance;
 let userPickedCustomRange = false; // becomes true once the user manually picks a range
 let phHistoryUnsubscribe = null;   // lets us stop listening to the old date range when it changes
+let currentUser = null;            // the signed-in user, needed when saving profile edits
+let pendingPhotoDataUrl = null;    // holds a newly-picked photo until "Save changes" is clicked
 
 const BACKEND_BASE_URL = "http://localhost:5000";
 const DEFAULT_RANGE_DAYS = 30; // how many days back the default "current" range should span
@@ -16,11 +18,16 @@ onAuthStateChanged(auth, async (user) => {
         return;
     }
 
+    currentUser = user;
+
     try {
-        // Load user profile
-        const userDoc = await getDoc(doc(db, "users", user.uid));
-        if (userDoc.exists()) {
-            const userData = userDoc.data();
+        // Load user profile in real time — picks up settings changes
+        // instantly, including edits made from another tab or device,
+        // the same way the sensor readings stay live.
+        onSnapshot(doc(db, "users", user.uid), (userDocSnap) => {
+            if (!userDocSnap.exists()) return;
+
+            const userData = userDocSnap.data();
 
             const nameElement = document.getElementById("userName");
             if (nameElement) {
@@ -34,13 +41,16 @@ onAuthStateChanged(auth, async (user) => {
                 avatarElement.style.backgroundPosition = "center";
                 avatarElement.style.backgroundColor = "transparent";
             }
-        }
+        });
 
         // Initialize chart
         initCharts();
 
         // Start weather/location loading
         startWeatherTracking();
+
+        // Default alert panel state until the first sensor reading arrives
+        updateAlerts({});
 
         // Listen to latest ESP32 sensor reading in real-time
         const sensorQuery = query(
@@ -66,15 +76,27 @@ function initCharts() {
 
     if (!ctxPh) return;
 
+    // Soft teal gradient fill under the line, matching the dashboard's card style
+    const fillGradient = ctxPh.createLinearGradient(0, 0, 0, 210);
+    fillGradient.addColorStop(0, "rgba(26, 174, 112, 0.28)");
+    fillGradient.addColorStop(1, "rgba(26, 174, 112, 0)");
+
     phChart = new Chart(ctxPh, {
-        type: "bar",
+        type: "line",
         data: {
             labels: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
             datasets: [{
                 data: [0, 0, 0, 0, 0, 0, 0],
-                backgroundColor: "#e0e0e0",
-                borderRadius: 5,
-                barThickness: 10
+                borderColor: "#1aae70",
+                backgroundColor: fillGradient,
+                pointBackgroundColor: "#ffffff",
+                pointBorderColor: "#1aae70",
+                pointBorderWidth: 2,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                borderWidth: 3,
+                tension: 0.4,
+                fill: true
             }]
         },
         options: {
@@ -86,7 +108,13 @@ function initCharts() {
             scales: {
                 y: {
                     beginAtZero: true,
-                    max: 14
+                    max: 14,
+                    grid: { color: "#eef2f0" },
+                    ticks: { color: "#7c8b86", font: { size: 11 } }
+                },
+                x: {
+                    grid: { display: false },
+                    ticks: { color: "#7c8b86", font: { size: 11 } }
                 }
             }
         }
@@ -106,15 +134,26 @@ function updateDashboardUI(data) {
     }
 
     // Moisture is already a real percentage (0-100)
-    updateCircularProgress("moistureRing", data.moisture || 0, data.moisture || 0, "#ff5e5e", "%");
+    updateCircularProgress("moistureRing", data.moisture || 0, data.moisture || 0, "#1aae70", "%");
 
     // NPK values are mg/kg, not %. Scale ring fill to a 0-2000 mg/kg range, but show raw mg/kg as label
     const maxNutrient = 2000; // adjust based on your sensor's realistic max range
     const phosphorusPercent = ((data.phosphorus || 0) / maxNutrient) * 100;
     const nitrogenPercent = ((data.nitrogen || 0) / maxNutrient) * 100;
+    const potassiumPercent = ((data.potassium || 0) / maxNutrient) * 100;
 
-    updateCircularProgress("phosphorusRing", data.phosphorus || 0, phosphorusPercent, "#00b359", " mg");
-    updateCircularProgress("nitrogenRing", data.nitrogen || 0, nitrogenPercent, "#3498db", " mg");
+    updateCircularProgress("phosphorusRing", data.phosphorus || 0, phosphorusPercent, "#ff9f43", " mg");
+    updateCircularProgress("nitrogenRing", data.nitrogen || 0, nitrogenPercent, "#4c6fff", " mg");
+    updateCircularProgress("potassiumRing", data.potassium || 0, potassiumPercent, "#9b59f5", " mg");
+
+    const phosphorusLabelEl = document.getElementById("kpiPhosphorus");
+    if (phosphorusLabelEl) phosphorusLabelEl.innerText = `${data.phosphorus ?? 0} mg`;
+
+    const nitrogenLabelEl = document.getElementById("kpiNitrogen");
+    if (nitrogenLabelEl) nitrogenLabelEl.innerText = `${data.nitrogen ?? 0} mg`;
+
+    const potassiumLabelEl = document.getElementById("kpiPotassium");
+    if (potassiumLabelEl) potassiumLabelEl.innerText = `${data.potassium ?? 0} mg`;
 
     // Optional extra fields — only runs if these elements exist in your HTML
     const phEl = document.getElementById("kpiPh");
@@ -123,11 +162,50 @@ function updateDashboardUI(data) {
     const ecEl = document.getElementById("kpiEC");
     if (ecEl) ecEl.innerText = `${data.conductivity_ec ?? 0} uS/cm`;
 
-    const potassiumEl = document.getElementById("kpiPotassium");
-    if (potassiumEl) potassiumEl.innerText = `${data.potassium ?? 0} mg/kg`;
-
     const rainEl = document.getElementById("kpiRain");
     if (rainEl) rainEl.innerText = data.rain ? "Raining" : "No rain";
+
+    updateAlerts(data);
+}
+
+/**
+ * Surfaces conditions that need attention (rain detected, soil pH drifting
+ * acidic) in the bell icon: shows the dot only when something's active,
+ * and lists the specific alert(s) in the dropdown.
+ */
+function updateAlerts(data) {
+    const dot = document.getElementById("notificationDot");
+    const btn = document.getElementById("notificationBtn");
+    const list = document.getElementById("notificationList");
+
+    if (!dot || !btn || !list) return;
+
+    const alerts = [];
+
+    if (data.rain) {
+        alerts.push("Rain detected at the device location.");
+    }
+
+    if (data.soil_ph !== undefined && data.soil_ph !== null && data.soil_ph < 6.0) {
+        alerts.push(`Soil pH is low (${data.soil_ph}) — too acidic.`);
+    }
+
+    dot.style.display = alerts.length ? "block" : "none";
+    btn.title = alerts.length ? `${alerts.length} active alert(s)` : "No active alerts";
+
+    list.innerHTML = "";
+    if (alerts.length) {
+        alerts.forEach((message) => {
+            const li = document.createElement("li");
+            li.textContent = message;
+            list.appendChild(li);
+        });
+    } else {
+        const li = document.createElement("li");
+        li.className = "notification-empty";
+        li.textContent = "No active alerts.";
+        list.appendChild(li);
+    }
 }
 
 function updateCircularProgress(elementId, displayValue, ringPercent, color, unit = "%") {
@@ -137,8 +215,46 @@ function updateCircularProgress(elementId, displayValue, ringPercent, color, uni
     const cappedPercent = Math.min(Math.max(ringPercent, 0), 100);
 
     el.style.background = `radial-gradient(closest-side, white 79%, transparent 80% 100%),
-                           conic-gradient(${color} ${cappedPercent}%, #f2f2f2 0)`;
+                           conic-gradient(${color} ${cappedPercent}%, #eef2f0 0)`;
     el.innerText = `${displayValue}${unit}`;
+}
+
+/**
+ * Shrinks a picked photo down to a small square-ish thumbnail and returns it
+ * as a JPEG data URL. Profile photos are stored directly on the user's
+ * Firestore document (no Storage bucket wired up), so keeping the file
+ * small matters — this caps the longest side at maxSize.
+ */
+function resizeImageFile(file, maxSize = 160) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const img = new Image();
+            img.onload = () => {
+                let { width, height } = img;
+
+                if (width > height) {
+                    if (width > maxSize) {
+                        height *= maxSize / width;
+                        width = maxSize;
+                    }
+                } else if (height > maxSize) {
+                    width *= maxSize / height;
+                    height = maxSize;
+                }
+
+                const canvas = document.createElement("canvas");
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+                resolve(canvas.toDataURL("image/jpeg", 0.85));
+            };
+            img.onerror = () => reject(new Error("Could not load image"));
+            img.src = event.target.result;
+        };
+        reader.onerror = () => reject(new Error("Could not read file"));
+        reader.readAsDataURL(file);
+    });
 }
 
 async function getPlaceName(latitude, longitude) {
@@ -196,6 +312,8 @@ async function loadWeatherFromBackend(latitude, longitude) {
         if (weatherStatus) weatherStatus.textContent = data.weather_description || "Unknown";
         if (weatherUpdated) weatherUpdated.textContent = data.time || new Date().toLocaleString();
         if (weatherMessage) weatherMessage.textContent = "Live weather loaded successfully.";
+
+        storeWeatherReading(latitude, longitude, data);
     } catch (error) {
         console.error("Backend weather error:", error);
 
@@ -203,6 +321,44 @@ async function loadWeatherFromBackend(latitude, longitude) {
         if (weatherMessage) {
             weatherMessage.textContent = "Failed to load weather from backend.";
         }
+    }
+}
+
+/**
+ * Saves each weather reading to Firestore for later analysis (e.g. the
+ * fertilizer recommendation endpoint, same way it already reads `costs`).
+ *
+ * Location updates fire often (getCurrentPosition + watchPosition), so
+ * rather than writing a new document every time, this upserts ONE document
+ * per user per calendar day (doc ID `${uid}_${date}`) — each call just
+ * overwrites that day's snapshot with the latest reading, keeping the
+ * collection small and the write volume cheap.
+ */
+async function storeWeatherReading(latitude, longitude, data) {
+    if (!currentUser) return;
+
+    try {
+        const dateString = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+        const docId = `${currentUser.uid}_${dateString}`;
+        const description = (data.weather_description || "").toLowerCase();
+
+        await setDoc(
+            doc(db, "weather_data", docId),
+            {
+                uid: currentUser.uid,
+                date: dateString,
+                temperature: data.temperature ?? null,
+                wind_speed: data.wind_speed ?? null,
+                weather_description: data.weather_description || null,
+                rain: description.includes("rain") || description.includes("drizzle") || description.includes("shower"),
+                latitude: Number(latitude),
+                longitude: Number(longitude),
+                updated_at: new Date().toISOString()
+            },
+            { merge: true }
+        );
+    } catch (error) {
+        console.error("Error storing weather reading:", error);
     }
 }
 
@@ -327,12 +483,39 @@ function updatePhChart(readings) {
     if (!readings.length) {
         phChart.data.labels = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
         phChart.data.datasets[0].data = [0, 0, 0, 0, 0, 0, 0];
-        phChart.data.datasets[0].backgroundColor = "#e0e0e0";
+        phChart.data.datasets[0].borderColor = "#c9d2ce";
+        phChart.data.datasets[0].pointBorderColor = "#c9d2ce";
         phChart.update();
         return;
     }
 
     const dayLabels = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+    // Only one reading so far (e.g. brand new device, or the selected range
+    // only covers a single day). A single point renders as a dot, not a
+    // line, so instead draw a flat line at that value across the week and
+    // only show the point on the day it actually belongs to.
+    if (readings.length === 1) {
+        const reading = readings[0];
+        const date = reading.created_at?.toDate ? reading.created_at.toDate() : new Date(reading.created_at);
+        const dayIndex = date.getDay();
+        const value = reading.soil_ph ?? 0;
+        const color = getPhColor(value);
+
+        phChart.data.labels = dayLabels;
+        phChart.data.datasets[0].data = dayLabels.map(() => value);
+        phChart.data.datasets[0].borderColor = color;
+        phChart.data.datasets[0].pointBorderColor = color;
+        phChart.data.datasets[0].pointRadius = dayLabels.map((_, i) => (i === dayIndex ? 5 : 0));
+        phChart.data.datasets[0].pointHoverRadius = dayLabels.map((_, i) => (i === dayIndex ? 6 : 0));
+        phChart.update();
+        return;
+    }
+
+    // Multiple readings: reset point sizes back to normal (in case a
+    // previous single-day render left them customized) before mapping data.
+    phChart.data.datasets[0].pointRadius = 4;
+    phChart.data.datasets[0].pointHoverRadius = 6;
 
     const labels = readings.map((r) => {
         const date = r.created_at?.toDate ? r.created_at.toDate() : new Date(r.created_at);
@@ -340,11 +523,14 @@ function updatePhChart(readings) {
     });
 
     const values = readings.map((r) => r.soil_ph ?? 0);
-    const colors = values.map(getPhColor);
+
+    // Color the line/fill by the most recent reading's health status
+    const latestColor = getPhColor(values[values.length - 1]);
 
     phChart.data.labels = labels;
     phChart.data.datasets[0].data = values;
-    phChart.data.datasets[0].backgroundColor = colors;
+    phChart.data.datasets[0].borderColor = latestColor;
+    phChart.data.datasets[0].pointBorderColor = latestColor;
     phChart.update();
 }
 
@@ -442,6 +628,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById("calendarTrigger")?.addEventListener("click", () => flatpickrInstance.open());
 
+    // Alert bell: toggle the dropdown, close it on an outside click
+    const notificationBtn = document.getElementById("notificationBtn");
+    const notificationPanel = document.getElementById("notificationPanel");
+
+    notificationBtn?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (notificationPanel) notificationPanel.hidden = !notificationPanel.hidden;
+    });
+
+    document.addEventListener("click", (event) => {
+        if (!notificationPanel || notificationPanel.hidden) return;
+        if (!notificationPanel.contains(event.target) && event.target !== notificationBtn) {
+            notificationPanel.hidden = true;
+        }
+    });
+
     // Click the weather note to correct the location if auto-detect is off.
     // Get real coordinates by right-clicking your spot on Google Maps and
     // copying the "lat, lng" shown at the top of the context menu.
@@ -454,6 +656,117 @@ document.addEventListener("DOMContentLoaded", () => {
             setManualLocation(parts[0].toFixed(6), parts[1].toFixed(6));
         } else {
             alert("Please enter coordinates like: 1.5535, 110.3593");
+        }
+    });
+
+    // Profile dropdown: toggle open on click, close on outside click
+    const profileTrigger = document.getElementById("profileTrigger");
+    const profileMenu = document.getElementById("profileMenu");
+
+    profileTrigger?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (profileMenu) profileMenu.hidden = !profileMenu.hidden;
+    });
+
+    document.addEventListener("click", (event) => {
+        if (!profileMenu || profileMenu.hidden) return;
+        if (!profileMenu.contains(event.target) && !profileTrigger?.contains(event.target)) {
+            profileMenu.hidden = true;
+        }
+    });
+
+    // Settings modal: edit display name and profile photo
+    const settingsOverlay = document.getElementById("settingsOverlay");
+    const settingsNameInput = document.getElementById("settingsNameInput");
+    const settingsAvatarPreview = document.getElementById("settingsAvatarPreview");
+    const settingsStatus = document.getElementById("settingsStatus");
+    const settingsPhotoInput = document.getElementById("settingsPhotoInput");
+
+    function closeSettingsModal() {
+        if (settingsOverlay) settingsOverlay.hidden = true;
+    }
+
+    document.getElementById("openSettingsBtn")?.addEventListener("click", () => {
+        if (profileMenu) profileMenu.hidden = true;
+        pendingPhotoDataUrl = null;
+        if (settingsStatus) settingsStatus.textContent = "";
+
+        const currentName = document.getElementById("userName")?.innerText || "";
+        if (settingsNameInput) settingsNameInput.value = currentName === "Loading..." ? "" : currentName;
+
+        const avatarBg = document.getElementById("userAvatar")?.style.backgroundImage;
+        if (settingsAvatarPreview) {
+            settingsAvatarPreview.style.backgroundImage = avatarBg || "none";
+            settingsAvatarPreview.style.backgroundSize = "cover";
+            settingsAvatarPreview.style.backgroundPosition = "center";
+        }
+
+        if (settingsOverlay) settingsOverlay.hidden = false;
+    });
+
+    document.getElementById("settingsCloseBtn")?.addEventListener("click", closeSettingsModal);
+    document.getElementById("settingsCancelBtn")?.addEventListener("click", closeSettingsModal);
+
+    settingsOverlay?.addEventListener("click", (event) => {
+        if (event.target === settingsOverlay) closeSettingsModal();
+    });
+
+    document.getElementById("settingsChoosePhotoBtn")?.addEventListener("click", () => {
+        settingsPhotoInput?.click();
+    });
+
+    settingsPhotoInput?.addEventListener("change", async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+
+        try {
+            pendingPhotoDataUrl = await resizeImageFile(file);
+            if (settingsAvatarPreview) {
+                settingsAvatarPreview.style.backgroundImage = `url('${pendingPhotoDataUrl}')`;
+                settingsAvatarPreview.style.backgroundSize = "cover";
+                settingsAvatarPreview.style.backgroundPosition = "center";
+            }
+        } catch (error) {
+            console.error("Photo resize error:", error);
+            if (settingsStatus) settingsStatus.textContent = "Couldn't read that image — try another file.";
+        }
+    });
+
+    document.getElementById("settingsSaveBtn")?.addEventListener("click", async () => {
+        if (!currentUser) return;
+
+        const newName = settingsNameInput?.value.trim();
+        if (!newName) {
+            if (settingsStatus) settingsStatus.textContent = "Please enter a name.";
+            return;
+        }
+
+        if (settingsStatus) settingsStatus.textContent = "Saving...";
+
+        try {
+            const updates = { fullName: newName };
+            if (pendingPhotoDataUrl) updates.profilePic = pendingPhotoDataUrl;
+
+            await setDoc(doc(db, "users", currentUser.uid), updates, { merge: true });
+
+            const nameElement = document.getElementById("userName");
+            if (nameElement) nameElement.innerText = newName;
+
+            if (pendingPhotoDataUrl) {
+                const avatarElement = document.getElementById("userAvatar");
+                if (avatarElement) {
+                    avatarElement.style.backgroundImage = `url('${pendingPhotoDataUrl}')`;
+                    avatarElement.style.backgroundSize = "cover";
+                    avatarElement.style.backgroundPosition = "center";
+                    avatarElement.style.backgroundColor = "transparent";
+                }
+            }
+
+            pendingPhotoDataUrl = null;
+            closeSettingsModal();
+        } catch (error) {
+            console.error("Error saving profile:", error);
+            if (settingsStatus) settingsStatus.textContent = "Couldn't save changes — please try again.";
         }
     });
 

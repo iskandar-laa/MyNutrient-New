@@ -4,82 +4,162 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MyNutrient - Device Health</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/png" href="../Icon/logo.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../Css/Device.css">
 </head>
 <body>
 
 <div class="dashboard-container">
-    <aside class="sidebar">
+
+    <!-- Top bar -->
+    <header class="topbar">
+       
         <div class="sidebar-brand">
-            <img src="../Icon/logo.png" alt="MyNutrient Logo"> 
+            <img src="../Icon/logo.png" alt="MyNutrient Logo">
         </div>
 
-        <div class="user-profile-card">
-            <div class="avatar-circle" id="userAvatar"></div> 
-            <span class="user-name" id="userName">Loading...</span> 
-            <span class="notification-icon">🔔</span>
+        <div class="topbar-right" style="margin-left: auto;">
+            <div class="notification-wrap">
+                <button class="icon-btn" id="notificationBtn" aria-label="Alerts" title="No active alerts">
+                    <svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10 21a2 2 0 004 0"/></svg>
+                    <span class="notification-dot" id="notificationDot" style="display:none;"></span>
+                </button>
+
+                <div class="notification-panel" id="notificationPanel" hidden>
+                    <p class="notification-panel-title">Alerts</p>
+                    <ul id="notificationList">
+                        <li class="notification-empty">No active alerts.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="profile-wrap" id="profileWrap">
+                <div class="user-profile-card" id="profileTrigger">
+                    <div class="avatar-circle" id="userAvatar"></div>
+                    <span class="user-name" id="userName">Loading...</span>
+                    <svg class="profile-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+                </div>
+
+                <div class="profile-menu" id="profileMenu" hidden>
+                    <button class="profile-menu-item" id="openSettingsBtn" type="button">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.6-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.6V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.6 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.6 1z"/></svg>
+                        Settings
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="body-row">
+        <!-- Icon-only sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="Dashboard.html" class="nav-item" title="Real-time data">
+                    <svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>
+                </a>
+                <a href="Analysis.html" class="nav-item" title="Analysis">
+                    <svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="7" width="4" height="13"/><rect x="16" y="3" width="4" height="17"/></svg>
+                </a>
+                <a href="#" class="nav-item active" title="Device health">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+                </a>
+                <a href="Cost.html" class="nav-item" title="Cost">
+        <svg viewBox="0 0 24 24"><line x1="12" y1="2" x2="12" y2="22"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+    </a>
+            </nav>
+
+            <div class="sidebar-bottom">
+                <a href="#" class="nav-item" title="Settings">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.6-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.6V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.6 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.6 1z"/></svg>
+                </a>
+                <button class="nav-item logout-btn" id="logoutBtn" title="Log out">
+                    <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+                </button>
+            </div>
+        </aside>
+
+        <main class="main-body">
+            <header class="page-header">
+                <h2>Hardware Management</h2>
+                <div class="status-badge">
+                    <span class="pulse-dot"></span>
+                    System Live
+                </div>
+            </header>
+
+            <section class="device-grid">
+                <div class="card hardware-card">
+                    <div class="card-top">
+                        <div class="info-group">
+                            <h4>Soil Node Sensor #1</h4>
+                            <p class="device-id">Device Code: <span id="displayDeviceCode">AGRI-FBED7</span></p>
+                        </div>
+                        <div class="status-tag">Connected</div>
+                    </div>
+
+                    <div class="metrics-list">
+                        <div class="metric-row">
+                            <div class="metric-label">
+                                <span>Battery Health</span>
+                                <span class="metric-value">88%</span>
+                            </div>
+                            <div class="bar-container">
+                                <div class="bar-fill battery" style="width: 88%;"></div>
+                            </div>
+                        </div>
+
+                        <div class="metric-row">
+                            <div class="metric-label">
+                                <span>WiFi Strength</span>
+                                <span class="metric-value">Excellent</span>
+                            </div>
+                            <div class="bar-container">
+                                <div class="bar-fill signal" style="width: 95%;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card-bottom">
+                        <div class="sync-info">
+                            <small>Last Update: 2 minutes ago</small>
+                        </div>
+                        <button class="action-btn">Ping Hardware</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<!-- Settings modal: edit display name and profile photo -->
+<div class="modal-overlay" id="settingsOverlay" hidden>
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>Edit profile</h3>
+            <button class="modal-close" id="settingsCloseBtn" type="button" aria-label="Close">&times;</button>
         </div>
 
-        <nav class="sidebar-nav">
-            <a href="Dashboard.html" class="nav-item">REAL-TIME DATA</a>
-            <a href="Analysis.html" class="nav-item">ANALYSIS</a>
-            <a href="#" class="nav-item active">DEVICE HEALTH</a>
-        </nav>
-
-        <button class="logout-btn" id="logoutBtn">LOG OUT</button>
-    </aside>
-
-    <main class="main-body">
-        <header class="main-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px;">
-            <h2 style="font-size: 24px; color: var(--text-main);">Hardware Management</h2>
-            <div class="status-badge">
-                <span class="pulse-dot"></span>
-                System Live
-            </div>
-        </header>
-
-        <section class="device-grid">
-            <div class="hardware-card">
-                <div class="card-top">
-                    <div class="info-group">
-                        <h4>Soil Node Sensor #1</h4>
-                        <p class="device-id">Device Code: <span id="displayDeviceCode">AGRI-FBED7</span></p>
-                    </div>
-                    <div class="status-tag">Connected</div>
-                </div>
-
-                <div class="metrics-list">
-                    <div class="metric-row">
-                        <div class="metric-label">
-                            <span>Battery Health</span>
-                            <span class="metric-value">88%</span>
-                        </div>
-                        <div class="bar-container">
-                            <div class="bar-fill battery" style="width: 88%;"></div>
-                        </div>
-                    </div>
-
-                    <div class="metric-row">
-                        <div class="metric-label">
-                            <span>WiFi Strength</span>
-                            <span class="metric-value">Excellent</span>
-                        </div>
-                        <div class="bar-container">
-                            <div class="bar-fill signal" style="width: 95%;"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card-bottom">
-                    <div class="sync-info">
-                        <small>Last Update: 2 minutes ago</small>
-                    </div>
-                    <button class="action-btn">Ping Hardware</button>
+        <div class="modal-body">
+            <div class="settings-avatar-row">
+                <div class="settings-avatar-preview" id="settingsAvatarPreview"></div>
+                <div>
+                    <button class="btn-secondary" id="settingsChoosePhotoBtn" type="button">Change photo</button>
+                    <input type="file" id="settingsPhotoInput" accept="image/*" style="display:none;">
                 </div>
             </div>
-        </section>
-    </main>
+
+            <label class="settings-label" for="settingsNameInput">Display name</label>
+            <input type="text" id="settingsNameInput" class="settings-input" placeholder="Your name">
+
+            <p class="settings-status" id="settingsStatus"></p>
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn-secondary" id="settingsCancelBtn" type="button">Cancel</button>
+            <button class="btn-primary" id="settingsSaveBtn" type="button">Save changes</button>
+        </div>
+    </div>
 </div>
 
 <script type="module" src="../JavaScript/Device.js"></script>

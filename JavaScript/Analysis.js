@@ -1,10 +1,25 @@
 import { auth, db } from "./Firebase.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+// Updated import to include collection, query, orderBy, limit
+import { doc, onSnapshot, setDoc, collection, query, where, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 const BACKEND_BASE_URL = "http://localhost:5000";
 
-let donutChart;
+let analysisChart; 
+let currentUser = null;         
+let pendingPhotoDataUrl = null; 
+
+// Track current selected dates for the refresh button
+let currentStartDate = null;
+let currentEndDate = null;
+
+// Helper to get a default date range (e.g., last 30 days)
+function getDefaultDateRange(daysBack = 30) {
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - daysBack);
+    return [start, end];
+}
 
 onAuthStateChanged(auth, async (user) => {
     if (!user) {
@@ -12,11 +27,13 @@ onAuthStateChanged(auth, async (user) => {
         return;
     }
 
+    currentUser = user;
+
     try {
-        // Load user profile
-        const userDoc = await getDoc(doc(db, "users", user.uid));
-        if (userDoc.exists()) {
-            const userData = userDoc.data();
+        onSnapshot(doc(db, "users", user.uid), (userDocSnap) => {
+            if (!userDocSnap.exists()) return;
+
+            const userData = userDocSnap.data();
 
             const nameElement = document.getElementById("userName");
             if (nameElement) {
@@ -30,48 +47,83 @@ onAuthStateChanged(auth, async (user) => {
                 avatarElement.style.backgroundPosition = "center";
                 avatarElement.style.backgroundColor = "transparent";
             }
-        }
+        });
 
-        initDonutChart();
-        await loadAiRecommendation();
+        // Listen to latest ESP32 sensor reading in real-time for alerts
+        const sensorQuery = query(
+            collection(db, "sensor_data"),
+            orderBy("created_at", "desc"),
+            limit(1)
+        );
+
+        onSnapshot(sensorQuery, (snapshot) => {
+            if (!snapshot.empty) {
+                const latestDoc = snapshot.docs[0];
+                updateAlerts(latestDoc.data());
+            }
+        });
+
+        // Initialize the chart empty
+        initChart();
+
+        // Load the initial AI recommendation + chart using the default dates
+        if (currentStartDate && currentEndDate) {
+            await loadAiRecommendation(currentStartDate, currentEndDate);
+            await loadChartData(currentStartDate, currentEndDate);
+        }
 
     } catch (error) {
         console.error("Error loading analysis page:", error);
     }
 });
 
-function initDonutChart() {
+function initChart() {
     const ctx = document.getElementById("analysisDonutChart")?.getContext("2d");
     if (!ctx) return;
 
-    // Placeholder split — no backend endpoint yet calculates real
-    // nutrient/cost/weather weighting. Replace with real values
-    // once that scoring logic exists.
-    const nutrientPercent = 40;
-    const costPercent = 32;
-    const weatherPercent = 28;
-
-    donutChart = new Chart(ctx, {
-        type: "doughnut",
+    analysisChart = new Chart(ctx, {
+        type: "bar", 
         data: {
             labels: ["Nutrient", "Cost", "Weather"],
             datasets: [{
-                data: [nutrientPercent, costPercent, weatherPercent],
+                label: "Weight (%)",
+                data: [0, 0, 0], 
                 backgroundColor: ["#00b359", "#f1c40f", "#3498db"],
+                borderRadius: 6, 
                 borderWidth: 0
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            cutout: "70%",
             plugins: {
                 legend: { display: false }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: 100, 
+                    grid: { color: "#eef2f0" },
+                    ticks: { color: "#7c8b86", font: { size: 11 } }
+                },
+                x: {
+                    grid: { display: false },
+                    ticks: { color: "#7c8b86", font: { size: 11 } }
+                }
             }
         }
     });
 
-    setLegendValues(nutrientPercent, costPercent, weatherPercent);
+    setLegendValues(0, 0, 0);
+}
+
+function updateChart(nutrient, cost, weather) {
+    if (!analysisChart) return;
+    
+    analysisChart.data.datasets[0].data = [nutrient, cost, weather];
+    analysisChart.update();
+    
+    setLegendValues(nutrient, cost, weather);
 }
 
 function setLegendValues(nutrientPercent, costPercent, weatherPercent) {
@@ -84,12 +136,148 @@ function setLegendValues(nutrientPercent, costPercent, weatherPercent) {
     if (weatherEl) weatherEl.innerText = `${weatherPercent}%`;
 }
 
-async function loadAiRecommendation() {
+// Formats a Date as YYYY-MM-DD, matching how dates are stored in the
+// "costs" and "weather_data" collections (see cost.js / dashboard.js).
+function toDateKey(date) {
+    return date.toISOString().split("T")[0];
+}
+
+/**
+ * Nutrient bar: average of N, P, K sensor readings, each scaled against the
+ * same 0-2000 mg/kg range used on the dashboard's NPK rings, then averaged
+ * together. Returns 0 (and logs) if the query fails, instead of throwing.
+ */
+async function loadNutrientPercent(startDate, endDate) {
+    try {
+        const sensorQuery = query(
+            collection(db, "sensor_data"),
+            where("created_at", ">=", startDate),
+            where("created_at", "<=", endDate),
+            orderBy("created_at", "asc"),
+            limit(500)
+        );
+        const sensorSnap = await getDocs(sensorQuery);
+
+        if (sensorSnap.empty) return 0;
+
+        const maxNutrient = 2000; // same scale as the dashboard's NPK rings
+        let sumPercent = 0;
+        let count = 0;
+        sensorSnap.forEach((docSnap) => {
+            const d = docSnap.data();
+            const nPct = ((d.nitrogen || 0) / maxNutrient) * 100;
+            const pPct = ((d.phosphorus || 0) / maxNutrient) * 100;
+            const kPct = ((d.potassium || 0) / maxNutrient) * 100;
+            sumPercent += (nPct + pPct + kPct) / 3;
+            count++;
+        });
+        return count ? sumPercent / count : 0;
+    } catch (error) {
+        console.error("Nutrient chart data error (sensor_data query):", error);
+        return 0;
+    }
+}
+
+/**
+ * Cost bar: total spending in the range, capped at RM1000 = 100%.
+ * Returns 0 (and logs) if the query fails, instead of throwing.
+ */
+async function loadCostPercent(startKey, endKey) {
+    try {
+        const costsQuery = query(
+            collection(db, "costs"),
+            where("uid", "==", currentUser.uid),
+            where("date", ">=", startKey),
+            where("date", "<=", endKey)
+        );
+        const costsSnap = await getDocs(costsQuery);
+
+        let totalSpending = 0;
+        costsSnap.forEach((docSnap) => {
+            const amount = docSnap.data().amount;
+            if (typeof amount === "number") totalSpending += amount;
+        });
+
+        const costCap = 1000; // RM1000 -> 100%
+        return Math.min((totalSpending / costCap) * 100, 100);
+    } catch (error) {
+        console.error("Cost chart data error (costs query):", error);
+        return 0;
+    }
+}
+
+/**
+ * Weather bar: % of days in the range with no rain logged.
+ * Returns 0 (and logs) if the query fails, instead of throwing — this is
+ * the query most likely to need a composite index the first time it runs
+ * (uid == + date range on weather_data), since nothing else in the app
+ * queries that collection this way yet.
+ */
+async function loadWeatherPercent(startKey, endKey) {
+    try {
+        const weatherQuery = query(
+            collection(db, "weather_data"),
+            where("uid", "==", currentUser.uid),
+            where("date", ">=", startKey),
+            where("date", "<=", endKey)
+        );
+        const weatherSnap = await getDocs(weatherQuery);
+
+        if (weatherSnap.empty) return 0;
+
+        let noRainDays = 0;
+        let totalDays = 0;
+        weatherSnap.forEach((docSnap) => {
+            totalDays++;
+            if (!docSnap.data().rain) noRainDays++;
+        });
+        return totalDays ? (noRainDays / totalDays) * 100 : 0;
+    } catch (error) {
+        console.error("Weather chart data error (weather_data query):", error);
+        return 0;
+    }
+}
+
+/**
+ * Builds the Nutrient / Cost / Weather bars directly from Firestore data
+ * for the selected date range, instead of relying on the backend's
+ * chart_percentages. Each metric is fetched independently so a failure in
+ * one query (e.g. a missing Firestore composite index) still lets the
+ * other two render instead of leaving the whole chart at 0.
+ */
+async function loadChartData(startDate, endDate) {
+    if (!currentUser || !startDate || !endDate) return;
+
+    const startKey = toDateKey(startDate);
+    const endKey = toDateKey(endDate);
+
+    const [nutrientPercent, costPercent, weatherPercent] = await Promise.all([
+        loadNutrientPercent(startDate, endDate),
+        loadCostPercent(startKey, endKey),
+        loadWeatherPercent(startKey, endKey)
+    ]);
+
+    updateChart(
+        Math.round(nutrientPercent),
+        Math.round(costPercent),
+        Math.round(weatherPercent)
+    );
+}
+
+async function loadAiRecommendation(startDate, endDate) {
     const statusEl = document.getElementById("aiStatus");
     if (statusEl) statusEl.innerText = "Loading AI recommendation...";
 
     try {
-        const response = await fetch(`${BACKEND_BASE_URL}/api/analysis/recommendation`);
+        let url = `${BACKEND_BASE_URL}/api/analysis/recommendation`;
+        
+        if (startDate && endDate) {
+            const startStr = startDate.toISOString();
+            const endStr = endDate.toISOString();
+            url += `?start=${startStr}&end=${endStr}`;
+        }
+
+        const response = await fetch(url);
         const data = await response.json();
 
         if (!response.ok) {
@@ -99,7 +287,7 @@ async function loadAiRecommendation() {
         renderAiRecommendation(data);
 
         if (statusEl) {
-            statusEl.innerText = `Based on ${data.source_days} day(s) of sensor data`;
+            statusEl.innerText = `Based on ${data.source_days || 'selected'} day(s) of sensor data`;
         }
 
     } catch (error) {
@@ -151,21 +339,75 @@ function renderAiRecommendation(data) {
             dailyInsightEl.appendChild(li);
         }
     }
+
+    // Nutrient/Cost/Weather bars are now driven by loadChartData() straight
+    // from Firestore (see the range-change call sites below), not by the
+    // backend's chart_percentages.
 }
 
-// Calendar + Logout + Refresh button
+function resizeImageFile(file, maxSize = 160) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const img = new Image();
+            img.onload = () => {
+                let { width, height } = img;
+
+                if (width > height) {
+                    if (width > maxSize) {
+                        height *= maxSize / width;
+                        width = maxSize;
+                    }
+                } else if (height > maxSize) {
+                    width *= maxSize / height;
+                    height = maxSize;
+                }
+
+                const canvas = document.createElement("canvas");
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+                resolve(canvas.toDataURL("image/jpeg", 0.85));
+            };
+            img.onerror = () => reject(new Error("Could not load image"));
+            img.src = event.target.result;
+        };
+        reader.onerror = () => reject(new Error("Could not read file"));
+        reader.readAsDataURL(file);
+    });
+}
+
+// UI Event Listeners
 document.addEventListener("DOMContentLoaded", () => {
+    
+    const [defaultStart, defaultEnd] = getDefaultDateRange();
+    currentStartDate = defaultStart;
+    currentEndDate = defaultEnd;
+
+    const dateDisplay = document.getElementById("dateDisplay");
+    if (dateDisplay) {
+        dateDisplay.innerHTML = `${flatpickr.formatDate(defaultStart, "d M Y")} - ${flatpickr.formatDate(defaultEnd, "d M Y")}`;
+    }
+
+    // Populate the chart for the default range as soon as the page loads
+    loadChartData(defaultStart, defaultEnd);
+
     const fp = flatpickr("#dateInput", {
         mode: "range",
         dateFormat: "d M Y",
+        defaultDate: [defaultStart, defaultEnd],
         positionElement: document.getElementById("calendarTrigger"),
         onChange: function(selectedDates, dateStr) {
             if (selectedDates.length === 2) {
                 const rangeText = dateStr.replace(" to ", " - ");
-                const dateDisplay = document.getElementById("dateDisplay");
                 if (dateDisplay) {
                     dateDisplay.innerHTML = rangeText;
                 }
+                
+                currentStartDate = selectedDates[0];
+                currentEndDate = selectedDates[1];
+                loadAiRecommendation(currentStartDate, currentEndDate);
+                loadChartData(currentStartDate, currentEndDate);
             }
         }
     });
@@ -173,7 +415,134 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("calendarTrigger")?.addEventListener("click", () => fp.open());
 
     document.getElementById("refreshAiBtn")?.addEventListener("click", () => {
-        loadAiRecommendation();
+        if (currentStartDate && currentEndDate) {
+            loadAiRecommendation(currentStartDate, currentEndDate);
+            loadChartData(currentStartDate, currentEndDate);
+        }
+    });
+
+    const notificationBtn = document.getElementById("notificationBtn");
+    const notificationPanel = document.getElementById("notificationPanel");
+
+    notificationBtn?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (notificationPanel) notificationPanel.hidden = !notificationPanel.hidden;
+    });
+
+    document.addEventListener("click", (event) => {
+        if (!notificationPanel || notificationPanel.hidden) return;
+        if (!notificationPanel.contains(event.target) && event.target !== notificationBtn) {
+            notificationPanel.hidden = true;
+        }
+    });
+
+    const profileTrigger = document.getElementById("profileTrigger");
+    const profileMenu = document.getElementById("profileMenu");
+
+    profileTrigger?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (profileMenu) profileMenu.hidden = !profileMenu.hidden;
+    });
+
+    document.addEventListener("click", (event) => {
+        if (!profileMenu || profileMenu.hidden) return;
+        if (!profileMenu.contains(event.target) && !profileTrigger?.contains(event.target)) {
+            profileMenu.hidden = true;
+        }
+    });
+
+    const settingsOverlay = document.getElementById("settingsOverlay");
+    const settingsNameInput = document.getElementById("settingsNameInput");
+    const settingsAvatarPreview = document.getElementById("settingsAvatarPreview");
+    const settingsStatus = document.getElementById("settingsStatus");
+    const settingsPhotoInput = document.getElementById("settingsPhotoInput");
+
+    function closeSettingsModal() {
+        if (settingsOverlay) settingsOverlay.hidden = true;
+    }
+
+    document.getElementById("openSettingsBtn")?.addEventListener("click", () => {
+        if (profileMenu) profileMenu.hidden = true;
+        pendingPhotoDataUrl = null;
+        if (settingsStatus) settingsStatus.textContent = "";
+
+        const currentName = document.getElementById("userName")?.innerText || "";
+        if (settingsNameInput) settingsNameInput.value = currentName === "Loading..." ? "" : currentName;
+
+        const avatarBg = document.getElementById("userAvatar")?.style.backgroundImage;
+        if (settingsAvatarPreview) {
+            settingsAvatarPreview.style.backgroundImage = avatarBg || "none";
+            settingsAvatarPreview.style.backgroundSize = "cover";
+            settingsAvatarPreview.style.backgroundPosition = "center";
+        }
+
+        if (settingsOverlay) settingsOverlay.hidden = false;
+    });
+
+    document.getElementById("settingsCloseBtn")?.addEventListener("click", closeSettingsModal);
+    document.getElementById("settingsCancelBtn")?.addEventListener("click", closeSettingsModal);
+
+    settingsOverlay?.addEventListener("click", (event) => {
+        if (event.target === settingsOverlay) closeSettingsModal();
+    });
+
+    document.getElementById("settingsChoosePhotoBtn")?.addEventListener("click", () => {
+        settingsPhotoInput?.click();
+    });
+
+    settingsPhotoInput?.addEventListener("change", async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+
+        try {
+            pendingPhotoDataUrl = await resizeImageFile(file);
+            if (settingsAvatarPreview) {
+                settingsAvatarPreview.style.backgroundImage = `url('${pendingPhotoDataUrl}')`;
+                settingsAvatarPreview.style.backgroundSize = "cover";
+                settingsAvatarPreview.style.backgroundPosition = "center";
+            }
+        } catch (error) {
+            console.error("Photo resize error:", error);
+            if (settingsStatus) settingsStatus.textContent = "Couldn't read that image — try another file.";
+        }
+    });
+
+    document.getElementById("settingsSaveBtn")?.addEventListener("click", async () => {
+        if (!currentUser) return;
+
+        const newName = settingsNameInput?.value.trim();
+        if (!newName) {
+            if (settingsStatus) settingsStatus.textContent = "Please enter a name.";
+            return;
+        }
+
+        if (settingsStatus) settingsStatus.textContent = "Saving...";
+
+        try {
+            const updates = { fullName: newName };
+            if (pendingPhotoDataUrl) updates.profilePic = pendingPhotoDataUrl;
+
+            await setDoc(doc(db, "users", currentUser.uid), updates, { merge: true });
+
+            const nameElement = document.getElementById("userName");
+            if (nameElement) nameElement.innerText = newName;
+
+            if (pendingPhotoDataUrl) {
+                const avatarElement = document.getElementById("userAvatar");
+                if (avatarElement) {
+                    avatarElement.style.backgroundImage = `url('${pendingPhotoDataUrl}')`;
+                    avatarElement.style.backgroundSize = "cover";
+                    avatarElement.style.backgroundPosition = "center";
+                    avatarElement.style.backgroundColor = "transparent";
+                }
+            }
+
+            pendingPhotoDataUrl = null;
+            closeSettingsModal();
+        } catch (error) {
+            console.error("Error saving profile:", error);
+            if (settingsStatus) settingsStatus.textContent = "Couldn't save changes — please try again.";
+        }
     });
 
     document.getElementById("logoutBtn")?.addEventListener("click", () => {
@@ -188,3 +557,41 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 });
+
+// ===============================
+// GLOBAL ALERTS LOGIC
+// ===============================
+function updateAlerts(data) {
+    const dot = document.getElementById("notificationDot");
+    const btn = document.getElementById("notificationBtn");
+    const list = document.getElementById("notificationList");
+
+    if (!dot || !btn || !list) return;
+
+    const alerts = [];
+
+    if (data.rain) {
+        alerts.push("Rain detected at the device location.");
+    }
+
+    if (data.soil_ph !== undefined && data.soil_ph !== null && data.soil_ph < 6.0) {
+        alerts.push(`Soil pH is low (${data.soil_ph}) — too acidic.`);
+    }
+
+    dot.style.display = alerts.length ? "block" : "none";
+    btn.title = alerts.length ? `${alerts.length} active alert(s)` : "No active alerts";
+
+    list.innerHTML = "";
+    if (alerts.length) {
+        alerts.forEach((message) => {
+            const li = document.createElement("li");
+            li.textContent = message;
+            list.appendChild(li);
+        });
+    } else {
+        const li = document.createElement("li");
+        li.className = "notification-empty";
+        li.textContent = "No active alerts.";
+        list.appendChild(li);
+    }
+}

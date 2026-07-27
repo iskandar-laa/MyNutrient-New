@@ -1,0 +1,278 @@
+/* ==========================================
+   COST PAGE - ONE PAGE LAYOUT (No Scroll)
+========================================== */
+
+/* Lock the entire page from scrolling */
+body, .dashboard-container {
+    height: 100vh;
+    overflow: hidden; 
+    margin: 0;
+}
+
+/* Force the main body to fill the screen and stack vertically */
+.main-body {
+    display: flex;
+    flex-direction: column;
+    padding: 20px 24px;
+    height: calc(100vh - 75px); /* Subtract Topbar height */
+    overflow: hidden; 
+}
+
+/* ==========================================
+   COST SUMMARY
+========================================== */
+.cost-summary {
+    margin-bottom: 15px; 
+    flex-shrink: 0; /* Prevents the summary from shrinking when space is tight */
+}
+
+/* Styled to match primary dashboard gradients & shadows */
+.summary-card {
+    background: linear-gradient(135deg, var(--accent-teal), #0f9c62);
+    color: white;
+    border-radius: var(--card-radius);
+    padding: 16px 20px; 
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 8px 18px -6px rgba(26, 174, 112, 0.55);
+}
+
+.summary-card h2 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    opacity: 0.9;
+}
+
+.summary-card h1 {
+    margin: 4px 0;
+    font-size: 26px; 
+    font-weight: 800;
+}
+
+.summary-card p {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.85;
+}
+
+/* ==========================================
+   CALENDAR CONTAINER
+========================================== */
+.calendar-card {
+    background: var(--card-white);
+    border: 1px solid #eef2f0;
+    border-radius: var(--card-radius);
+    box-shadow: 0 10px 24px -18px rgba(20, 40, 35, 0.3);
+    padding: 16px 20px; 
+    
+    /* Flex magic: Forces this card to take up all remaining vertical space */
+    flex: 1; 
+    display: flex;
+    flex-direction: column;
+    min-height: 0; 
+}
+
+.calendar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px; 
+    flex-shrink: 0;
+}
+
+.calendar-header h2 {
+    margin: 0;
+    font-size: 16px; 
+    font-weight: 800;
+    color: var(--text-dark);
+}
+
+.calendar-header button {
+    width: 30px; 
+    height: 30px;
+    border: 1px solid #eef2f0;
+    border-radius: 8px; 
+    background: var(--panel-bg);
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: 0.2s ease;
+}
+
+.calendar-header button:hover {
+    background: linear-gradient(135deg, var(--accent-teal), #0f9c62);
+    color: white;
+    border-color: transparent;
+    box-shadow: 0 8px 18px -6px rgba(26, 174, 112, 0.55);
+}
+
+.weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    margin-bottom: 8px; 
+    gap: 8px; 
+    flex-shrink: 0;
+}
+
+.weekdays div {
+    text-align: center;
+    font-weight: 700;
+    color: var(--text-muted);
+    font-size: 10px; 
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+/* ==========================================
+   DYNAMIC CALENDAR GRID
+========================================== */
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    grid-template-rows: repeat(6, 1fr); /* Automatically splits remaining height into 6 weeks */
+    gap: 8px; 
+    
+    /* Takes up the rest of the calendar card space */
+    flex: 1; 
+    min-height: 0;
+}
+
+/* ==========================================
+   DAY CARD
+========================================== */
+.calendar-day {
+    background: var(--card-white);
+    border-radius: 10px;
+    padding: 8px; 
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    border: 1px solid #eef2f0;
+    transition: all 0.2s ease;
+    cursor: pointer;
+    height: 100%; /* Fill the grid cell entirely */
+    box-sizing: border-box;
+}
+
+.calendar-day:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -10px rgba(20, 40, 35, 0.25);
+    border-color: var(--accent-teal);
+    z-index: 10;
+}
+
+.other-month {
+    opacity: 0.35;
+    background: var(--page-bg);
+}
+
+.today {
+    border: 2px solid var(--accent-teal);
+    background: rgba(26, 174, 112, 0.04); 
+}
+
+.day-number {
+    font-size: 13px; 
+    font-weight: 800;
+    color: var(--text-dark);
+    line-height: 1; 
+}
+
+.day-cost {
+    font-size: 15px; 
+    font-weight: 800;
+    color: var(--text-dark);
+    line-height: 1;
+}
+
+.day-text {
+    font-size: 9px; 
+    font-weight: 700;
+    color: var(--text-muted);
+    line-height: 1;
+}
+
+/* ==========================================
+   COLORS 
+========================================== */
+.low {
+    background: #e8f7f0;
+    border-color: #e8f7f0;
+}
+.low .day-cost {
+    color: var(--accent-teal);
+}
+
+.medium {
+    background: #fff2e4; 
+    border-color: #fff2e4;
+}
+.medium .day-cost {
+    color: var(--accent-orange);
+}
+
+.high {
+    background: #ffeeee;
+    border-color: #ffeeee;
+}
+.high .day-cost {
+    color: #e53935;
+}
+
+.low .day-number, .medium .day-number, .high .day-number {
+    opacity: 0.8;
+}
+
+/* ==========================================
+   RESPONSIVE (For smaller screens)
+========================================== */
+@media(max-width: 900px) {
+    /* Release the height lock so mobile users can scroll normally without squishing the calendar */
+    body, .dashboard-container {
+        height: auto;
+        overflow: auto;
+    }
+    
+    .main-body {
+        height: auto;
+        overflow: visible;
+    }
+    
+    .calendar-card {
+        min-height: 600px; /* Give it a set height on mobile so it doesn't collapse */
+    }
+
+    .calendar-grid {
+        grid-template-columns: repeat(2, 1fr);
+        grid-template-rows: auto;
+    }
+}
+
+@media(max-width: 650px) {
+    .calendar-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .summary-card {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .calendar-header h2 {
+        font-size: 14px;
+    }
+    
+    .day-cost {
+        font-size: 16px;
+    }
+}

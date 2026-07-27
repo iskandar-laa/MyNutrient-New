@@ -65,6 +65,8 @@ const getWeatherByLocation = async (req, res) => {
     });
   } catch (error) {
     console.error("Weather fetch error:", error.message);
+    console.error("Error cause:", error.cause);
+    console.error("Full error object:", error);
     res.status(500).json({
       error: "Failed to fetch weather data"
     });

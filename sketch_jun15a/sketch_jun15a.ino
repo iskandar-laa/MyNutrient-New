@@ -8,8 +8,13 @@
 const char* ssid = "isss";
 const char* password = "isslanii";
 
-// ---- Node.js server endpoint ----
+// ---- Node.js server endpoint (Make sure this matches your PC's current IPv4 address) ----
 const char* serverUrl = "http://172.20.10.3:5000/api/sensors";
+
+// ---- Device identity, used by the app to match this board to your account
+// and to track live/offline status. Must match the deviceCode shown in
+// the app's Device page. ----
+const char* DEVICE_CODE = "ESP32-001";
 
 void setup() {
   Serial.begin(9600);
@@ -30,6 +35,20 @@ void setup() {
 }
 
 void loop() {
+  // ---- Ensure WiFi is active before proceeding (prevents dropouts during the 15-min interval) ----
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("WiFi connection lost. Reconnecting...");
+    WiFi.begin(ssid, password);
+    unsigned long startAttemptTime = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - startAttemptTime < 10000) {
+      delay(500);
+      Serial.print(".");
+    }
+    if (WiFi.status() == WL_CONNECTED) {
+      Serial.println("\nReconnected! IP: " + WiFi.localIP().toString());
+    }
+  }
+
   // ---- RS485 sensor read ----
   byte queryData[] = {0x01, 0x03, 0x00, 0x00, 0x00, 0x07, 0x04, 0x08};
   byte receivedData[19];
@@ -81,7 +100,11 @@ void loop() {
       http.begin(serverUrl);
       http.addHeader("Content-Type", "application/json");
 
+      int rssi = WiFi.RSSI(); // WiFi signal strength in dBm, e.g. -60 (good) to -90 (weak)
+
       String payload = "{";
+      payload += "\"device_code\":\"" + String(DEVICE_CODE) + "\",";
+      payload += "\"wifi_rssi\":" + String(rssi) + ",";
       payload += "\"soil_ph\":" + String(ph, 2) + ",";
       payload += "\"moisture\":" + String(moisture, 2) + ",";
       payload += "\"soil_temp\":" + String(temp, 2) + ",";
@@ -111,5 +134,6 @@ void loop() {
     Serial.println("Skipping upload — no valid sensor reading this cycle");
   }
 
-  delay(3000);
+  // ---- Wait for 15 minutes before uploading again (900,000 milliseconds) ----
+  delay(900000);
 }

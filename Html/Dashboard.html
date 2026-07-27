@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MyNutrient Dashboard</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/png" href="../Icon/logo.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/Dashboard.css">
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
@@ -15,143 +16,250 @@
 <body>
 
 <div class="dashboard-container">
-    <aside class="sidebar">
+
+    <!-- Top bar -->
+    <header class="topbar">
+
         <div class="sidebar-brand">
             <img src="../Icon/logo.png" alt="MyNutrient Logo">
         </div>
 
-        <div class="user-profile-card">
-            <div class="avatar-circle" id="userAvatar"></div>
-            <span class="user-name" id="userName">Loading...</span>
-            <span class="notification-icon">🔔</span>
+        <div class="filter-dropdown" id="calendarTrigger">
+            <svg class="calendar-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            <div class="filter-text">
+                <label>Filter Periode</label>
+                <span id="dateDisplay">17 April 2020 - 21 May 2020</span>
+            </div>
+            <svg class="arrow-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+            <input type="text" id="dateInput" style="display:none;">
         </div>
 
-        <nav class="sidebar-nav">
-            <a href="#" class="nav-item active">REAL-TIME DATA</a>
-            <a href="Analysis.html" class="nav-item">ANALYSIS</a>
-            <a href="Device.html" class="nav-item">DEVICE HEALTH</a>
-        </nav>
+        <div class="topbar-right">
+            <div class="notification-wrap">
+                <button class="icon-btn" id="notificationBtn" aria-label="Alerts" title="No active alerts">
+                    <svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10 21a2 2 0 004 0"/></svg>
+                    <span class="notification-dot" id="notificationDot" style="display:none;"></span>
+                </button>
 
-        <button class="logout-btn">LOG OUT</button>
-    </aside>
-
-    <main class="main-body">
-        <header class="content-header">
-            <div class="filter-dropdown" id="calendarTrigger" style="cursor: pointer;">
-                <span class="calendar-icon">📅</span>
-                <div class="filter-text">
-                    <label>Filter Periode</label>
-                    <span id="dateDisplay">17 April 2020 - 21 May 2020</span>
-                </div>
-                <span class="arrow-down">▼</span>
-                <input type="text" id="dateInput" style="display:none;">
-            </div>
-        </header>
-
-        <section class="kpi-row">
-            <div class="stat-card">
-                <div class="status-indicator">
-                    <img src="../Icon/soil.png" alt="Soil Icon" class="stat-icn-inside">
-                </div>
-                <div class="stat-info">
-                    <p class="stat-label">SOIL PH</p>
-                    <h3 class="stat-value">GOOD</h3>
+                <div class="notification-panel" id="notificationPanel" hidden>
+                    <p class="notification-panel-title">Alerts</p>
+                    <ul id="notificationList"></ul>
                 </div>
             </div>
 
-            <div class="stat-card">
-                <div class="status-indicator">
-                    <img src="../Icon/moisture.png" alt="Moisture Icon" class="stat-icn-inside">
+            <div class="profile-wrap" id="profileWrap">
+                <div class="user-profile-card" id="profileTrigger">
+                    <div class="avatar-circle" id="userAvatar"></div>
+                    <span class="user-name" id="userName">Loading...</span>
+                    <svg class="profile-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
                 </div>
-                <div class="stat-info">
-                    <p class="stat-label">MOISTURE LEVEL</p>
-                    <h3 class="stat-value" id="kpiMoisture">0%</h3>
+
+                <div class="profile-menu" id="profileMenu" hidden>
+                    <button class="profile-menu-item" id="openSettingsBtn" type="button">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.6-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.6V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.6 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.6 1z"/></svg>
+                        Settings
+                    </button>
                 </div>
             </div>
+        </div>
+    </header>
 
-            <div class="stat-card">
-                <div class="status-indicator">
-                    <img src="../Icon/soiltemp.png" alt="Temp Icon" class="stat-icn-inside">
-                </div>
-                <div class="stat-info">
-                    <p class="stat-label">SOIL TEMP</p>
-                    <h3 class="stat-value" id="kpiTemp">0%</h3>
-                </div>
+    <div class="body-row">
+        <!-- Icon-only sidebar -->
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                <a href="#" class="nav-item active" title="Real-time data">
+                    <svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>
+                </a>
+                <a href="Analysis.html" class="nav-item" title="Analysis">
+                    <svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="7" width="4" height="13"/><rect x="16" y="3" width="4" height="17"/></svg>
+                </a>
+                <a href="Device.html" class="nav-item" title="Device health">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+                </a>
+                 <a href="Cost.html" class="nav-item" title="Cost">
+        <svg viewBox="0 0 24 24"><line x1="12" y1="2" x2="12" y2="22"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+    </a>
+            </nav>
+
+            <div class="sidebar-bottom">
+                <a href="#" class="nav-item" title="Settings">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.6-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.6V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.6 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.6 1z"/></svg>
+                </a>
+                <button class="nav-item logout-btn" title="Log out">
+                    <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+                </button>
             </div>
-        </section>
+        </aside>
 
-        <section class="charts-row">
-            <div class="chart-box">
-                <h4>SOIL PH LEVEL</h4>
-                <div class="chart-placeholder">
-                    <canvas id="phBarChart"></canvas>
+        <main class="main-body">
+
+            <!-- Hero row: status card / soil snapshot / chart + rings -->
+            <section class="hero-row">
+
+                <div class="card hero-card">
+                    <div class="hero-card-top">
+                        <p class="stat-label">SOIL PH</p>
+                        <span class="status-pill" id="kpiPhStatus">GOOD</span>
+                    </div>
+                    <h3 class="hero-value" id="kpiPh">--</h3>
+                    <p class="hero-sub">pH level</p>
+                    <svg class="hero-sparkline" viewBox="0 0 220 70" preserveAspectRatio="none">
+                        <path d="M0,55 C20,40 35,60 55,45 C75,30 90,50 110,35 C130,20 150,42 170,28 C190,14 205,32 220,20 L220,70 L0,70 Z" fill="url(#sparkGrad)"/>
+                        <path d="M0,55 C20,40 35,60 55,45 C75,30 90,50 110,35 C130,20 150,42 170,28 C190,14 205,32 220,20" fill="none" stroke="#1aae70" stroke-width="3" stroke-linecap="round"/>
+                        <defs>
+                            <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#1aae70" stop-opacity="0.35"/>
+                                <stop offset="100%" stop-color="#1aae70" stop-opacity="0"/>
+                            </linearGradient>
+                        </defs>
+                    </svg>
                 </div>
-            </div>
 
-            <div class="chart-box">
-                <h4>WEATHER CONDITION</h4>
-                <div class="weather-card" id="weatherCard">
-                    <div class="weather-header-row">
-                        <div class="weather-location-block">
-                            <p class="weather-label">Device Location</p>
-                            <h3 id="deviceLocation">Detecting location...</h3>
+                <div class="card snapshot-card">
+                    <p class="card-eyebrow">SOIL SNAPSHOT</p>
+
+                    <div class="snapshot-row">
+                        <div class="snapshot-icon-wrap">
+                            <div class="progress-ring ring-sm" id="moistureRing" data-percent="81">81</div>
                         </div>
-                        <div class="weather-badge" id="weatherStatus">--</div>
+                        <div class="snapshot-text">
+                            <span class="snapshot-text-label"><i class="dot dot-teal"></i>Moisture level</span>
+                            <span class="snapshot-value" id="kpiMoisture">0%</span>
+                        </div>
                     </div>
 
-                    <div class="weather-mini-grid">
-                        <div class="weather-mini-item">
-                            <span>Temperature</span>
-                            <strong id="weatherTemp">-- °C</strong>
+                    <div class="snapshot-row">
+                        <div class="snapshot-icon-wrap">
+                            <img src="../Icon/soiltemp.png" alt="Temp Icon" class="snapshot-icn">
                         </div>
-                        <div class="weather-mini-item">
-                            <span>Wind</span>
-                            <strong id="weatherWind">-- km/h</strong>
-                        </div>
-                        <div class="weather-mini-item">
-                            <span>Latitude</span>
-                            <strong id="deviceLat">--</strong>
-                        </div>
-                        <div class="weather-mini-item">
-                            <span>Longitude</span>
-                            <strong id="deviceLon">--</strong>
+                        <div class="snapshot-text">
+                            <span class="snapshot-text-label"><i class="dot dot-orange"></i>Soil temperature</span>
+                            <span class="snapshot-value" id="kpiTemp">0%</span>
                         </div>
                     </div>
 
-                    <div class="weather-footer-row">
-                        <span class="weather-update">
-                            Updated: <strong id="weatherUpdated">--</strong>
-                        </span>
-                        <span class="weather-note" id="weatherMessage">Waiting for permission...</span>
+                    <div class="snapshot-row">
+                        <div class="snapshot-icon-wrap">
+                            <div class="progress-ring ring-sm" id="phosphorusRing" data-percent="22">22</div>
+                        </div>
+                        <div class="snapshot-text">
+                            <span class="snapshot-text-label"><i class="dot dot-orange"></i>Phosphorus</span>
+                            <span class="snapshot-value" id="kpiPhosphorus">0 mg</span>
+                        </div>
+                    </div>
+
+                    <div class="snapshot-row">
+                        <div class="snapshot-icon-wrap">
+                            <div class="progress-ring ring-sm" id="nitrogenRing" data-percent="62">62</div>
+                        </div>
+                        <div class="snapshot-text">
+                            <span class="snapshot-text-label"><i class="dot dot-blue"></i>Nitrogen</span>
+                            <span class="snapshot-value" id="kpiNitrogen">0 mg</span>
+                        </div>
+                    </div>
+
+                    <div class="snapshot-row">
+                        <div class="snapshot-icon-wrap">
+                            <div class="progress-ring ring-sm" id="potassiumRing" data-percent="0">0</div>
+                        </div>
+                        <div class="snapshot-text">
+                            <span class="snapshot-text-label"><i class="dot dot-purple"></i>Potassium</span>
+                            <span class="snapshot-value" id="kpiPotassium">0 mg</span>
+                        </div>
                     </div>
                 </div>
-            </div>
-        </section>
 
-        <section class="matrix-card">
-            <div class="matrix-header">
-                <h4>SOIL CONDITION MATRICS</h4>
-                <div class="matrix-controls">
-                    <label><input type="checkbox"> Chart</label>
-                    <label><input type="checkbox" checked> Show Value</label>
+                <div class="card chart-card">
+                    <div class="chart-card-head">
+                        <h4>SOIL PH LEVEL</h4>
+                        <div class="legend-pills">
+                            <span class="legend-pill pill-teal">pH trend</span>
+                        </div>
+                    </div>
+
+                    <div class="chart-card-body">
+                        <div class="chart-placeholder">
+                            <canvas id="phBarChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Weather -->
+            <section class="weather-row">
+                <div class="card weather-box">
+                    <h4>WEATHER CONDITION</h4>
+                    <div class="weather-card" id="weatherCard">
+                        <div class="weather-header-row">
+                            <div class="weather-location-block">
+                                <p class="weather-label">Device Location</p>
+                                <h3 id="deviceLocation">Detecting location...</h3>
+                            </div>
+                            <div class="weather-badge" id="weatherStatus">--</div>
+                        </div>
+
+                        <div class="weather-mini-grid">
+                            <div class="weather-mini-item">
+                                <span>Temperature</span>
+                                <strong id="weatherTemp">-- °C</strong>
+                            </div>
+                            <div class="weather-mini-item">
+                                <span>Wind</span>
+                                <strong id="weatherWind">-- km/h</strong>
+                            </div>
+                            <div class="weather-mini-item">
+                                <span>Latitude</span>
+                                <strong id="deviceLat">--</strong>
+                            </div>
+                            <div class="weather-mini-item">
+                                <span>Longitude</span>
+                                <strong id="deviceLon">--</strong>
+                            </div>
+                        </div>
+
+                        <div class="weather-footer-row">
+                            <span class="weather-update">
+                                Updated: <strong id="weatherUpdated">--</strong>
+                            </span>
+                            <span class="weather-note" id="weatherMessage">Waiting for permission...</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+</div>
+
+<!-- Settings modal: edit display name and profile photo -->
+<div class="modal-overlay" id="settingsOverlay" hidden>
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>Edit profile</h3>
+            <button class="modal-close" id="settingsCloseBtn" type="button" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="modal-body">
+            <div class="settings-avatar-row">
+                <div class="settings-avatar-preview" id="settingsAvatarPreview"></div>
+                <div>
+                    <button class="btn-secondary" id="settingsChoosePhotoBtn" type="button">Change photo</button>
+                    <input type="file" id="settingsPhotoInput" accept="image/*" style="display:none;">
                 </div>
             </div>
-            <div class="matrix-grid">
-                <div class="circular-stat">
-                    <div class="progress-ring" id="moistureRing" data-percent="81">81</div>
-                    <p>MOISTURE</p>
-                </div>
-                <div class="circular-stat">
-                    <div class="progress-ring" id="phosphorusRing" data-percent="22">22</div>
-                    <p>PHOSPHORUS</p>
-                </div>
-                <div class="circular-stat">
-                    <div class="progress-ring" id="nitrogenRing" data-percent="62">62</div>
-                    <p>NITROGEN (N)</p>
-                </div>
-            </div>
-        </section>
-    </main>
+
+            <label class="settings-label" for="settingsNameInput">Display name</label>
+            <input type="text" id="settingsNameInput" class="settings-input" placeholder="Your name">
+
+            <p class="settings-status" id="settingsStatus"></p>
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn-secondary" id="settingsCancelBtn" type="button">Cancel</button>
+            <button class="btn-primary" id="settingsSaveBtn" type="button">Save changes</button>
+        </div>
+    </div>
 </div>
 
 <script>

@@ -1,4 +1,5 @@
 const db = require("../firebase");
+const admin = require("firebase-admin");
 
 const toNumberOrNull = (value) => {
   if (value === undefined || value === null || value === "") return null;
@@ -38,7 +39,9 @@ const addSensorData = async (req, res) => {
       potassium,
       rain,
       latitude,
-      longitude
+      longitude,
+      device_code,
+      wifi_rssi
     } = req.body;
 
     const parsedSoilPh = toNumberOrNull(soil_ph);
@@ -73,6 +76,25 @@ const addSensorData = async (req, res) => {
     };
 
     const docRef = await db.collection("sensor_data").add(newData);
+
+    // Keep device_status live for the Device page — same device_code the
+    // ESP32 sends, matched against the deviceCode registered in the app.
+    // A failure here shouldn't fail the whole request; the sensor reading
+    // itself already saved successfully above.
+    if (device_code) {
+      try {
+        await db.collection("device_status").doc(device_code).set(
+          {
+            device_code,
+            wifi_rssi: toNumberOrNull(wifi_rssi),
+            last_seen: admin.firestore.FieldValue.serverTimestamp()
+          },
+          { merge: true }
+        );
+      } catch (statusError) {
+        console.error("Error updating device_status:", statusError);
+      }
+    }
 
     res.status(201).json({
       message: "Sensor data saved successfully",
