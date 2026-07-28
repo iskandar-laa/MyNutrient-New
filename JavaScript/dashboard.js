@@ -8,6 +8,11 @@ let userPickedCustomRange = false; // becomes true once the user manually picks 
 let phHistoryUnsubscribe = null;   // lets us stop listening to the old date range when it changes
 let currentUser = null;            // the signed-in user, needed when saving profile edits
 let pendingPhotoDataUrl = null;    // holds a newly-picked photo until "Save changes" is clicked
+let currentDeviceId = null;        // the device this account currently has claimed (authorized_devices doc id)
+let deviceQueryUnsubscribe = null; // listener on authorized_devices (owner == uid)
+let latestReadingUnsubscribe = null; // listener on the claimed device's sensor_data subcollection
+let currentRangeStart = null;      // currently selected pH chart range, so we can reload it if the device changes
+let currentRangeEnd = null;
 
 const BACKEND_BASE_URL = "http://localhost:5000";
 const DEFAULT_RANGE_DAYS = 30; // how many days back the default "current" range should span
@@ -52,18 +57,60 @@ onAuthStateChanged(auth, async (user) => {
         // Default alert panel state until the first sensor reading arrives
         updateAlerts({});
 
-        // Listen to latest ESP32 sensor reading in real-time
-        const sensorQuery = query(
-            collection(db, "sensor_data"),
-            orderBy("created_at", "desc"),
-            limit(1)
+        // Find the device this account has claimed (authorized_devices where
+        // owner == uid), then listen live to that device's sensor_data
+        // subcollection — matching the ownership model Device.js uses.
+        const deviceQuery = query(
+            collection(db, "authorized_devices"),
+            where("owner", "==", user.uid)
         );
 
-        onSnapshot(sensorQuery, (snapshot) => {
-            if (!snapshot.empty) {
-                const latestDoc = snapshot.docs[0];
-                updateDashboardUI(latestDoc.data());
+        deviceQueryUnsubscribe = onSnapshot(deviceQuery, (deviceSnapshot) => {
+            if (deviceSnapshot.empty) {
+                // Nothing claimed yet — clear the old listener/device and reset the UI
+                currentDeviceId = null;
+                if (latestReadingUnsubscribe) {
+                    latestReadingUnsubscribe();
+                    latestReadingUnsubscribe = null;
+                }
+                updateDashboardUI({});
+                updatePhChart([]);
+                return;
             }
+
+            // Most accounts have exactly one claimed device; use the first one
+            const deviceId = deviceSnapshot.docs[0].id;
+            if (deviceId === currentDeviceId) return; // already watching this device
+
+            currentDeviceId = deviceId;
+
+            if (latestReadingUnsubscribe) {
+                latestReadingUnsubscribe();
+                latestReadingUnsubscribe = null;
+            }
+
+            const sensorQuery = query(
+                collection(db, "authorized_devices", deviceId, "sensor_data"),
+                orderBy("created_at", "desc"),
+                limit(1)
+            );
+
+            latestReadingUnsubscribe = onSnapshot(sensorQuery, (snapshot) => {
+                if (!snapshot.empty) {
+                    const latestDoc = snapshot.docs[0];
+                    updateDashboardUI(latestDoc.data());
+                }
+            }, (error) => {
+                console.error("Latest reading query error:", error);
+            });
+
+            // Re-run the pH history query against the newly-resolved device,
+            // using whatever range is currently selected
+            if (currentRangeStart && currentRangeEnd) {
+                loadPhHistoryForRange(currentRangeStart, currentRangeEnd);
+            }
+        }, (error) => {
+            console.error("Device lookup query error:", error);
         });
 
     } catch (error) {
@@ -441,16 +488,9 @@ function startWeatherTracking() {
         return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-        updateLocation,
-        handleLocationError,
-        {
-            enableHighAccuracy: true,
-            timeout: 10000,
-            maximumAge: 0
-        }
-    );
-
+    // watchPosition fires immediately with the current position (same as
+    // getCurrentPosition would), then keeps updating — calling both back to
+    // back was redundant and could trigger the permission prompt twice.
     navigator.geolocation.watchPosition(
         updateLocation,
         handleLocationError,
@@ -540,13 +580,25 @@ function updatePhChart(readings) {
  * (e.g. when the date filter changes) detaches the previous listener first.
  */
 function loadPhHistoryForRange(startDate, endDate) {
+    // Remember the selected range so it can be re-applied automatically if
+    // the claimed device resolves (or changes) after this was called.
+    currentRangeStart = startDate;
+    currentRangeEnd = endDate;
+
     if (phHistoryUnsubscribe) {
         phHistoryUnsubscribe();
         phHistoryUnsubscribe = null;
     }
 
+    if (!currentDeviceId) {
+        // No claimed device yet — nothing to query. The device listener will
+        // call this again once a device is resolved.
+        updatePhChart([]);
+        return;
+    }
+
     const rangeQuery = query(
-        collection(db, "sensor_data"),
+        collection(db, "authorized_devices", currentDeviceId, "sensor_data"),
         where("created_at", ">=", startDate),
         where("created_at", "<=", endDate),
         orderBy("created_at", "asc"),

@@ -13,6 +13,10 @@ let pendingPhotoDataUrl = null;
 let currentStartDate = null;
 let currentEndDate = null;
 
+let currentDeviceId = null;          // the device this account has claimed (authorized_devices doc id)
+let deviceQueryUnsubscribe = null;   // listener on authorized_devices (owner == uid)
+let latestReadingUnsubscribe = null; // listener on the claimed device's sensor_data subcollection (for alerts)
+
 // Helper to get a default date range (e.g., last 30 days)
 function getDefaultDateRange(daysBack = 30) {
     const end = new Date();
@@ -49,18 +53,59 @@ onAuthStateChanged(auth, async (user) => {
             }
         });
 
-        // Listen to latest ESP32 sensor reading in real-time for alerts
-        const sensorQuery = query(
-            collection(db, "sensor_data"),
-            orderBy("created_at", "desc"),
-            limit(1)
+        // Find the device this account has claimed (authorized_devices where
+        // owner == uid), then listen live to that device's sensor_data
+        // subcollection for alerts — matching the ownership model Device.js
+        // and dashboard.js use, instead of a flat top-level collection.
+        const deviceQuery = query(
+            collection(db, "authorized_devices"),
+            where("owner", "==", user.uid)
         );
 
-        onSnapshot(sensorQuery, (snapshot) => {
-            if (!snapshot.empty) {
-                const latestDoc = snapshot.docs[0];
-                updateAlerts(latestDoc.data());
+        deviceQueryUnsubscribe = onSnapshot(deviceQuery, (deviceSnapshot) => {
+            if (deviceSnapshot.empty) {
+                currentDeviceId = null;
+                if (latestReadingUnsubscribe) {
+                    latestReadingUnsubscribe();
+                    latestReadingUnsubscribe = null;
+                }
+                updateAlerts({});
+                return;
             }
+
+            // Most accounts have exactly one claimed device; use the first one
+            const deviceId = deviceSnapshot.docs[0].id;
+            if (deviceId === currentDeviceId) return; // already watching this device
+
+            currentDeviceId = deviceId;
+
+            if (latestReadingUnsubscribe) {
+                latestReadingUnsubscribe();
+                latestReadingUnsubscribe = null;
+            }
+
+            const sensorQuery = query(
+                collection(db, "authorized_devices", deviceId, "sensor_data"),
+                orderBy("created_at", "desc"),
+                limit(1)
+            );
+
+            latestReadingUnsubscribe = onSnapshot(sensorQuery, (snapshot) => {
+                if (!snapshot.empty) {
+                    const latestDoc = snapshot.docs[0];
+                    updateAlerts(latestDoc.data());
+                }
+            }, (error) => {
+                console.error("Latest reading query error:", error);
+            });
+
+          
+            if (currentStartDate && currentEndDate) {
+                loadAiRecommendation(currentStartDate, currentEndDate);
+                loadChartData(currentStartDate, currentEndDate);
+            }
+        }, (error) => {
+            console.error("Device lookup query error:", error);
         });
 
         // Initialize the chart empty
@@ -97,7 +142,22 @@ function initChart() {
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-                legend: { display: false }
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        // Each bar means something different, so label it accordingly
+                        // instead of the generic dataset name "Weight (%)".
+                        label: (context) => {
+                            const barLabel = context.label; // "Nutrient" / "Cost" / "Weather"
+                            const value = context.parsed.y;
+
+                            if (barLabel === "Weather") {
+                                return `Raining: ${value}%`;
+                            }
+                            return `${barLabel}: ${value}%`;
+                        }
+                    }
+                }
             },
             scales: {
                 y: {
@@ -148,9 +208,11 @@ function toDateKey(date) {
  * together. Returns 0 (and logs) if the query fails, instead of throwing.
  */
 async function loadNutrientPercent(startDate, endDate) {
+    if (!currentDeviceId) return 0; // no claimed device resolved yet
+
     try {
         const sensorQuery = query(
-            collection(db, "sensor_data"),
+            collection(db, "authorized_devices", currentDeviceId, "sensor_data"),
             where("created_at", ">=", startDate),
             where("created_at", "<=", endDate),
             orderBy("created_at", "asc"),
@@ -178,10 +240,7 @@ async function loadNutrientPercent(startDate, endDate) {
     }
 }
 
-/**
- * Cost bar: total spending in the range, capped at RM1000 = 100%.
- * Returns 0 (and logs) if the query fails, instead of throwing.
- */
+
 async function loadCostPercent(startKey, endKey) {
     try {
         const costsQuery = query(
@@ -206,13 +265,7 @@ async function loadCostPercent(startKey, endKey) {
     }
 }
 
-/**
- * Weather bar: % of days in the range with no rain logged.
- * Returns 0 (and logs) if the query fails, instead of throwing — this is
- * the query most likely to need a composite index the first time it runs
- * (uid == + date range on weather_data), since nothing else in the app
- * queries that collection this way yet.
- */
+
 async function loadWeatherPercent(startKey, endKey) {
     try {
         const weatherQuery = query(
@@ -238,13 +291,7 @@ async function loadWeatherPercent(startKey, endKey) {
     }
 }
 
-/**
- * Builds the Nutrient / Cost / Weather bars directly from Firestore data
- * for the selected date range, instead of relying on the backend's
- * chart_percentages. Each metric is fetched independently so a failure in
- * one query (e.g. a missing Firestore composite index) still lets the
- * other two render instead of leaving the whole chart at 0.
- */
+
 async function loadChartData(startDate, endDate) {
     if (!currentUser || !startDate || !endDate) return;
 
@@ -340,9 +387,7 @@ function renderAiRecommendation(data) {
         }
     }
 
-    // Nutrient/Cost/Weather bars are now driven by loadChartData() straight
-    // from Firestore (see the range-change call sites below), not by the
-    // backend's chart_percentages.
+ 
 }
 
 function resizeImageFile(file, maxSize = 160) {

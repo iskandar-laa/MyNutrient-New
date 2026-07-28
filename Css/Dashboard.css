@@ -26,12 +26,18 @@
 /* ==========================================
    APP LAYOUT (Fixed Sidebar, Scrollable Main)
 ========================================== */
+html {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
 body {
     margin: 0;
     font-family: 'Inter', sans-serif;
     color: var(--text-dark);
     background: var(--page-bg);
     padding: 0;
+    max-width: 100%;
     height: 100vh; /* Lock body to screen height */
     overflow: hidden; /* Prevent the whole page from scrolling */
 }
@@ -535,6 +541,9 @@ svg {
     border: 1px solid #eef2f0;
     border-radius: var(--card-radius);
     box-shadow: 0 10px 24px -18px rgba(20, 40, 35, 0.3);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
 }
 
 /* --- Hero row --- */
@@ -544,6 +553,7 @@ svg {
     gap: 18px;
     margin-bottom: 18px;
     align-items: stretch;
+    min-width: 0;
 }
 
 /* Hero card */
@@ -560,6 +570,8 @@ svg {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 .stat-label {
@@ -594,7 +606,9 @@ svg {
 
 .hero-sparkline {
     margin-top: auto;
+    display: block;
     width: 100%;
+    max-width: 100%;
     height: 70px;
 }
 
@@ -622,6 +636,7 @@ svg {
     column-gap: 16px;
     padding: 12px 0;
     border-bottom: 1px solid var(--line-soft);
+    min-width: 0;
 }
 
 .snapshot-row:first-of-type {
@@ -664,6 +679,7 @@ svg {
     gap: 7px;
     font-size: 11.5px;
     color: var(--text-muted);
+    min-width: 0;
 }
 
 .dot {
@@ -734,6 +750,13 @@ svg {
     height: 100%;
     min-height: 160px;
     min-width: 0;
+    max-width: 100%;
+    position: relative;
+}
+
+.chart-placeholder canvas {
+    max-width: 100% !important;
+    width: 100% !important;
 }
 
 /* --- Rings (shared) --- */
@@ -948,6 +971,9 @@ svg {
         border-radius: 0;
         height: auto;
     }
+    .body-row {
+        overflow: visible; /* was locked to the desktop viewport height — release it too */
+    }
     .main-body {
         overflow-y: visible;
     }
@@ -957,13 +983,99 @@ svg {
     .chart-card-body {
         flex-direction: column;
     }
-    .ring-stack {
-        flex-direction: row;
-    }
     .topbar {
         padding: 12px 16px;
     }
     .filter-text span {
         font-size: 11px;
+    }
+}
+
+/* --- Phone-width fixes --- */
+@media screen and (max-width: 480px) {
+    .topbar {
+        gap: 10px;
+        padding: 10px 12px;
+    }
+
+    .sidebar-brand img {
+        width: 84px;
+    }
+
+    /* The orange date pill and the icons/profile group were fighting for
+       space and wrapping unpredictably — let the pill shrink and drop its
+       label instead of pushing the profile/notification icons off-row */
+    .filter-dropdown {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 7px 12px;
+        gap: 6px;
+    }
+
+    .filter-text label {
+        display: none;
+    }
+
+    .filter-text span {
+        font-size: 10px;
+        max-width: 34vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .topbar-right {
+        gap: 6px;
+    }
+
+    .user-name {
+        max-width: 70px;
+    }
+
+    /* Dropdowns were positioned with a fixed width from the right edge —
+       on a narrow phone that can run past the left edge of the screen */
+    .notification-panel,
+    .profile-menu {
+        right: -12px;
+        width: min(240px, calc(100vw - 24px));
+    }
+
+    .sidebar {
+        width: 60px;
+        padding: 16px 0;
+        gap: 10px;
+    }
+
+    .nav-item {
+        width: 40px;
+        height: 40px;
+    }
+
+    .main-body {
+        padding: 16px 14px;
+    }
+
+    .hero-card,
+    .snapshot-card,
+    .chart-card,
+    .weather-box {
+        padding: 16px;
+    }
+
+    .weather-mini-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .weather-location-block h3 {
+        font-size: 15px;
+    }
+
+    .snapshot-row {
+        grid-template-columns: 48px 1fr;
+        column-gap: 12px;
+    }
+
+    .modal-card {
+        max-width: 100%;
     }
 }

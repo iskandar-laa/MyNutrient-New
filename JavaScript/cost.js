@@ -8,6 +8,10 @@ import { doc, onSnapshot, setDoc, deleteDoc, collection, query, where, orderBy, 
 let currentUser = null;
 let pendingPhotoDataUrl = null;
 
+let currentDeviceId = null;          // the device this account has claimed (authorized_devices doc id)
+let deviceQueryUnsubscribe = null;   // listener on authorized_devices (owner == uid)
+let latestReadingUnsubscribe = null; // listener on the claimed device's sensor_data subcollection (for alerts)
+
 // Check authentication and load profile
 onAuthStateChanged(auth, async (user) => {
     if (!user) {
@@ -34,18 +38,54 @@ onAuthStateChanged(auth, async (user) => {
             }
         });
 
-        // Listen to latest ESP32 sensor reading in real-time for alerts
-        const sensorQuery = query(
-            collection(db, "sensor_data"),
-            orderBy("created_at", "desc"),
-            limit(1)
+        // Find the device this account has claimed (authorized_devices where
+        // owner == uid), then listen live to that device's sensor_data
+        // subcollection for alerts — matching the ownership model Device.js,
+        // dashboard.js, and Analysis.js use, instead of a flat top-level
+        // collection.
+        const deviceQuery = query(
+            collection(db, "authorized_devices"),
+            where("owner", "==", user.uid)
         );
 
-        onSnapshot(sensorQuery, (snapshot) => {
-            if (!snapshot.empty) {
-                const latestDoc = snapshot.docs[0];
-                updateAlerts(latestDoc.data());
+        deviceQueryUnsubscribe = onSnapshot(deviceQuery, (deviceSnapshot) => {
+            if (deviceSnapshot.empty) {
+                currentDeviceId = null;
+                if (latestReadingUnsubscribe) {
+                    latestReadingUnsubscribe();
+                    latestReadingUnsubscribe = null;
+                }
+                updateAlerts({});
+                return;
             }
+
+            // Most accounts have exactly one claimed device; use the first one
+            const deviceId = deviceSnapshot.docs[0].id;
+            if (deviceId === currentDeviceId) return; // already watching this device
+
+            currentDeviceId = deviceId;
+
+            if (latestReadingUnsubscribe) {
+                latestReadingUnsubscribe();
+                latestReadingUnsubscribe = null;
+            }
+
+            const sensorQuery = query(
+                collection(db, "authorized_devices", deviceId, "sensor_data"),
+                orderBy("created_at", "desc"),
+                limit(1)
+            );
+
+            latestReadingUnsubscribe = onSnapshot(sensorQuery, (snapshot) => {
+                if (!snapshot.empty) {
+                    const latestDoc = snapshot.docs[0];
+                    updateAlerts(latestDoc.data());
+                }
+            }, (error) => {
+                console.error("Latest reading query error:", error);
+            });
+        }, (error) => {
+            console.error("Device lookup query error:", error);
         });
 
         // Load the cost calendar for the month currently on screen

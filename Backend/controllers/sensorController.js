@@ -12,6 +12,7 @@ const formatSensorDoc = (doc) => {
 
   return {
     id: doc.id,
+    device_code: data.device_code ?? null,
     soil_ph: data.soil_ph ?? 0,
     moisture: data.moisture ?? 0,
     soil_temp: data.soil_temp ?? 0,
@@ -61,7 +62,14 @@ const addSensorData = async (req, res) => {
       });
     }
 
+    if (!device_code) {
+      return res.status(400).json({
+        error: "device_code is required — every reading must be tied to a device"
+      });
+    }
+
     const newData = {
+      device_code,
       soil_ph: parsedSoilPh,
       moisture: parsedMoisture,
       soil_temp: parsedSoilTemp,
@@ -75,7 +83,11 @@ const addSensorData = async (req, res) => {
       created_at: new Date()
     };
 
-    const docRef = await db.collection("sensor_data").add(newData);
+    const docRef = await db
+      .collection("authorized_devices")
+      .doc(device_code)
+      .collection("sensor_data")
+      .add(newData);
 
     // Keep device_status live for the Device page — same device_code the
     // ESP32 sends, matched against the deviceCode registered in the app.
@@ -111,7 +123,17 @@ const addSensorData = async (req, res) => {
 
 const getLatestSensorData = async (req, res) => {
   try {
+    const { device_code } = req.query;
+
+    if (!device_code) {
+      return res.status(400).json({
+        error: "device_code query param is required"
+      });
+    }
+
     const snapshot = await db
+      .collection("authorized_devices")
+      .doc(device_code)
       .collection("sensor_data")
       .orderBy("created_at", "desc")
       .limit(1)
@@ -136,8 +158,17 @@ const getLatestSensorData = async (req, res) => {
 const getSensorHistory = async (req, res) => {
   try {
     const limit = Number(req.query.limit) || 20;
+    const { device_code } = req.query;
+
+    if (!device_code) {
+      return res.status(400).json({
+        error: "device_code query param is required"
+      });
+    }
 
     const snapshot = await db
+      .collection("authorized_devices")
+      .doc(device_code)
       .collection("sensor_data")
       .orderBy("created_at", "desc")
       .limit(limit)

@@ -29,12 +29,87 @@ function buildTrend(values) {
   return "Stable";
 }
 
+function toDateKey(isoString) {
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString().split("T")[0]; // YYYY-MM-DD
+}
+
+/**
+ * Collapses raw sensor readings (which can be many per day) into one
+ * averaged row per calendar day. This keeps the history sized sanely for a
+ * month-long range (~30 rows instead of hundreds) and gives Gemini exactly
+ * one row per day to write a daily_insight entry for.
+ */
+function aggregateByDay(readings) {
+  const byDay = new Map();
+
+  readings.forEach((r) => {
+    const dateKey = toDateKey(r.created_at);
+    if (!dateKey) return;
+
+    if (!byDay.has(dateKey)) {
+      byDay.set(dateKey, {
+        date: dateKey,
+        count: 0,
+        soil_ph: 0,
+        moisture: 0,
+        soil_temp: 0,
+        nitrogen: 0,
+        phosphorus: 0,
+        latitude: r.latitude,
+        longitude: r.longitude
+      });
+    }
+
+    const day = byDay.get(dateKey);
+    day.count += 1;
+    day.soil_ph += r.soil_ph;
+    day.moisture += r.moisture;
+    day.soil_temp += r.soil_temp;
+    day.nitrogen += r.nitrogen;
+    day.phosphorus += r.phosphorus;
+    // Keep the most recent reading's location for the day (readings arrive
+    // in ascending order, so the last one processed is the latest)
+    day.latitude = r.latitude;
+    day.longitude = r.longitude;
+  });
+
+  return Array.from(byDay.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((day) => ({
+      date: day.date,
+      readings_count: day.count,
+      soil_ph: Number((day.soil_ph / day.count).toFixed(2)),
+      moisture: Number((day.moisture / day.count).toFixed(2)),
+      soil_temp: Number((day.soil_temp / day.count).toFixed(2)),
+      nitrogen: Number((day.nitrogen / day.count).toFixed(2)),
+      phosphorus: Number((day.phosphorus / day.count).toFixed(2)),
+      latitude: day.latitude,
+      longitude: day.longitude
+    }));
+}
+
 const getGeminiRecommendation = async (req, res) => {
   try {
+    const { start, end } = req.query;
+
+    // Default to the last 30 days if the frontend didn't pass a range
+    const endDate = end ? new Date(end) : new Date();
+    const startDate = start
+      ? new Date(start)
+      : new Date(endDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      return res.status(400).json({ error: "Invalid start/end date" });
+    }
+
     const snapshot = await db
       .collection("sensor_data")
-      .orderBy("created_at", "desc")
-      .limit(7)
+      .where("created_at", ">=", startDate)
+      .where("created_at", "<=", endDate)
+      .orderBy("created_at", "asc")
+      .limit(1000) // safety cap so an unusually wide range can't blow up the prompt
       .get();
 
     if (snapshot.empty) {
@@ -43,27 +118,33 @@ const getGeminiRecommendation = async (req, res) => {
       });
     }
 
-    const history = snapshot.docs
-      .map((doc) => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          soil_ph: safeNumber(data.soil_ph),
-          moisture: safeNumber(data.moisture),
-          soil_temp: safeNumber(data.soil_temp),
-          nitrogen: safeNumber(data.nitrogen),
-          phosphorus: safeNumber(data.phosphorus),
-          latitude: data.latitude ?? null,
-          longitude: data.longitude ?? null,
-          created_at: formatDateValue(data.created_at)
-        };
-      })
-      .reverse();
+    const rawReadings = snapshot.docs.map((doc) => {
+      const data = doc.data();
+      return {
+        id: doc.id,
+        soil_ph: safeNumber(data.soil_ph),
+        moisture: safeNumber(data.moisture),
+        soil_temp: safeNumber(data.soil_temp),
+        nitrogen: safeNumber(data.nitrogen),
+        phosphorus: safeNumber(data.phosphorus),
+        latitude: data.latitude ?? null,
+        longitude: data.longitude ?? null,
+        created_at: formatDateValue(data.created_at)
+      };
+    });
+
+    // One averaged row per calendar day (instead of one row per raw
+    // reading) — this is what lets daily_insight scale to a whole month
+    // instead of being capped at a handful of entries.
+    const history = aggregateByDay(rawReadings);
 
     const latest = history[history.length - 1];
 
     const summary = {
       daysCollected: history.length,
+      readingsCollected: rawReadings.length,
+      rangeStart: startDate.toISOString(),
+      rangeEnd: endDate.toISOString(),
       latest,
       trends: {
         soil_ph: buildTrend(history.map((item) => item.soil_ph)),
@@ -77,7 +158,7 @@ const getGeminiRecommendation = async (req, res) => {
     const prompt = `
 You are an agriculture decision-support assistant for a student final year project.
 
-Use the provided last 7 daily sensor readings to produce a SAFE, practical fertilizer recommendation.
+Use the provided daily sensor readings (${history.length} day(s), from ${summary.rangeStart} to ${summary.rangeEnd}) to produce a SAFE, practical fertilizer recommendation.
 Do not claim certainty. Use cautious language like "recommended", "suggested", or "consider".
 Focus on fertilizer guidance based on:
 - soil pH
@@ -107,7 +188,8 @@ Return ONLY valid JSON with this exact structure:
 }
 
 Important:
-- Keep the output short and practical.
+- Provide one daily_insight entry for EACH day present in the daily sensor history below (not just a sample) — with ${history.length} day(s) of data, return ${history.length} daily_insight entries.
+- Keep each insight short and practical.
 - Do not mention being an AI.
 - If data suggests imbalance, recommend balanced fertilizer or specific nutrient focus.
 - If the data is too limited, say monitoring should continue.
@@ -115,7 +197,7 @@ Important:
 Sensor summary:
 ${JSON.stringify(summary, null, 2)}
 
-Daily sensor history:
+Daily sensor history (one averaged row per day):
 ${JSON.stringify(history, null, 2)}
 `.trim();
 
@@ -164,6 +246,7 @@ ${JSON.stringify(history, null, 2)}
 
     res.json({
       source_days: history.length,
+      source_readings: rawReadings.length,
       latest_data: latest,
       trend_summary: summary.trends,
       ai_recommendation: parsed

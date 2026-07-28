@@ -161,6 +161,7 @@ body, .dashboard-container {
     cursor: pointer;
     height: 100%; /* Fill the grid cell entirely */
     box-sizing: border-box;
+    min-width: 0;
 }
 
 .calendar-day:hover {
@@ -234,6 +235,11 @@ body, .dashboard-container {
 
 /* ==========================================
    RESPONSIVE (For smaller screens)
+   900px and up: unchanged desktop 7-column calendar.
+   650-900px (tablet): still a compact 7-column grid, just smaller.
+   Under 650px (phone): switches to a 3-columns-then-wrap layout —
+   3 day cards per row, next days continue on the row(s) below —
+   instead of squeezing all 7 into one row.
 ========================================== */
 @media(max-width: 900px) {
     /* Release the height lock so mobile users can scroll normally without squishing the calendar */
@@ -241,38 +247,118 @@ body, .dashboard-container {
         height: auto;
         overflow: auto;
     }
-    
+
     .main-body {
         height: auto;
         overflow: visible;
+        padding: 14px 16px;
     }
-    
+
     .calendar-card {
-        min-height: 600px; /* Give it a set height on mobile so it doesn't collapse */
+        padding: 14px 12px;
     }
 
     .calendar-grid {
-        grid-template-columns: repeat(2, 1fr);
-        grid-template-rows: auto;
+        grid-template-rows: none; /* let rows size to content instead of forcing 6 equal rows */
+    }
+
+    .calendar-day {
+        min-height: 64px;
+        padding: 6px 5px;
+        border-radius: 8px;
+    }
+
+    .day-number {
+        font-size: 11px;
+    }
+
+    .day-cost {
+        font-size: 11px;
+    }
+
+    /* "RM 0.00 / 0 Transactions" doesn't fit a ~45px-wide cell — the amount
+       (day-cost) already tells the story, so drop the transaction count line
+       on narrower screens instead of letting it wrap and blow out row height */
+    .day-text {
+        display: none;
     }
 }
 
 @media(max-width: 650px) {
-    .calendar-grid {
-        grid-template-columns: 1fr;
+    .main-body {
+        padding: 12px 10px;
     }
-    
+
+    .calendar-card {
+        padding: 10px 8px;
+    }
+
+    /* SUN-SAT header doesn't map to a 3-column grid, so it's dropped here;
+       the date number in each cell is enough context on phone. */
+    .weekdays {
+        display: none;
+    }
+
+    .calendar-grid {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+    }
+
+    /* Cells are ~2.3x wider now (1/3 of row vs 1/7), so they can be taller
+       and roomier instead of squeezed flat. */
+    .calendar-day {
+        min-height: 80px;
+        padding: 8px;
+        border-radius: 10px;
+    }
+
+    .day-number {
+        font-size: 13px;
+    }
+
+    .day-cost {
+        font-size: 13px;
+    }
+
+    /* There's room again with only 3 per row, so bring the transaction
+       count line back instead of hiding it like the tablet breakpoint does. */
+    .day-text {
+        display: block;
+        font-size: 9px;
+    }
+
     .summary-card {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 12px;
+        padding: 14px 16px;
+    }
+
+    .summary-card h1 {
+        font-size: 22px;
     }
 
     .calendar-header h2 {
         font-size: 14px;
     }
-    
+}
+
+@media(max-width: 400px) {
+    .calendar-grid {
+        gap: 6px;
+    }
+
+    .calendar-day {
+        min-height: 72px;
+        padding: 6px;
+    }
+
+    .day-number {
+        font-size: 12px;
+    }
+
     .day-cost {
-        font-size: 16px;
+        font-size: 12px;
+    }
+
+    .day-text {
+        font-size: 8px;
     }
 }
