@@ -119,72 +119,172 @@
                 <div class="card snapshot-card">
                     <p class="card-eyebrow">SOIL SNAPSHOT</p>
 
-                    <div class="snapshot-row">
+                    <div class="snapshot-row snapshot-row-lg">
                         <div class="snapshot-icon-wrap">
-                            <div class="progress-ring ring-sm" id="moistureRing" data-percent="81">81</div>
+                            <div class="progress-ring ring-lg" id="moistureRing" data-percent="0">0</div>
                         </div>
                         <div class="snapshot-text">
                             <span class="snapshot-text-label"><i class="dot dot-teal"></i>Moisture level</span>
-                            <span class="snapshot-value" id="kpiMoisture">0%</span>
+                            <span class="snapshot-value snapshot-value-lg" id="kpiMoisture">0%</span>
                         </div>
                     </div>
 
-                    <div class="snapshot-row">
+                    <div class="snapshot-row snapshot-row-lg">
                         <div class="snapshot-icon-wrap">
-                            <img src="../Icon/soiltemp.png" alt="Temp Icon" class="snapshot-icn">
+                            <div class="progress-ring ring-lg" id="soilTempRing" data-percent="0">0</div>
                         </div>
                         <div class="snapshot-text">
                             <span class="snapshot-text-label"><i class="dot dot-orange"></i>Soil temperature</span>
-                            <span class="snapshot-value" id="kpiTemp">0%</span>
-                        </div>
-                    </div>
-
-                    <div class="snapshot-row">
-                        <div class="snapshot-icon-wrap">
-                            <div class="progress-ring ring-sm" id="phosphorusRing" data-percent="22">22</div>
-                        </div>
-                        <div class="snapshot-text">
-                            <span class="snapshot-text-label"><i class="dot dot-orange"></i>Phosphorus</span>
-                            <span class="snapshot-value" id="kpiPhosphorus">0 mg</span>
-                        </div>
-                    </div>
-
-                    <div class="snapshot-row">
-                        <div class="snapshot-icon-wrap">
-                            <div class="progress-ring ring-sm" id="nitrogenRing" data-percent="62">62</div>
-                        </div>
-                        <div class="snapshot-text">
-                            <span class="snapshot-text-label"><i class="dot dot-blue"></i>Nitrogen</span>
-                            <span class="snapshot-value" id="kpiNitrogen">0 mg</span>
-                        </div>
-                    </div>
-
-                    <div class="snapshot-row">
-                        <div class="snapshot-icon-wrap">
-                            <div class="progress-ring ring-sm" id="potassiumRing" data-percent="0">0</div>
-                        </div>
-                        <div class="snapshot-text">
-                            <span class="snapshot-text-label"><i class="dot dot-purple"></i>Potassium</span>
-                            <span class="snapshot-value" id="kpiPotassium">0 mg</span>
+                            <span class="snapshot-value snapshot-value-lg" id="kpiTemp">0%</span>
                         </div>
                     </div>
                 </div>
 
                 <div class="card chart-card">
                     <div class="chart-card-head">
-                        <h4>SOIL PH LEVEL</h4>
-                        <div class="legend-pills">
-                            <span class="legend-pill pill-teal">pH trend</span>
+                        <h4>NUTRIENT TREND</h4>
+                        <div class="period-toggle" id="nutrientPeriodToggle">
+                            <button type="button" class="period-btn active" data-period="live">Live</button>
+                            <button type="button" class="period-btn" data-period="week">1 Week</button>
+                            <button type="button" class="period-btn" data-period="month">1 Month</button>
+                        </div>
+                    </div>
+
+                    <div class="nutrient-stats-row">
+                        <div class="nutrient-stat">
+                            <span class="nutrient-stat-label"><i class="dot" style="background:#ff9f43;"></i>Phosphorus</span>
+                            <div class="nutrient-stat-value-row">
+                                <strong id="nutrientStatPhosphorus">0 mg</strong>
+                                <span class="trend-badge" id="nutrientTrendPhosphorus">--</span>
+                            </div>
+                        </div>
+                        <div class="nutrient-stat">
+                            <span class="nutrient-stat-label"><i class="dot" style="background:#4c6fff;"></i>Nitrogen</span>
+                            <div class="nutrient-stat-value-row">
+                                <strong id="nutrientStatNitrogen">0 mg</strong>
+                                <span class="trend-badge" id="nutrientTrendNitrogen">--</span>
+                            </div>
+                        </div>
+                        <div class="nutrient-stat">
+                            <span class="nutrient-stat-label"><i class="dot" style="background:#9b59f5;"></i>Potassium</span>
+                            <div class="nutrient-stat-value-row">
+                                <strong id="nutrientStatPotassium">0 mg</strong>
+                                <span class="trend-badge" id="nutrientTrendPotassium">--</span>
+                            </div>
                         </div>
                     </div>
 
                     <div class="chart-card-body">
                         <div class="chart-placeholder">
-                            <canvas id="phBarChart"></canvas>
+                            <canvas id="nutrientTrendChart"></canvas>
                         </div>
                     </div>
                 </div>
             </section>
+
+            <style>
+                /* Nutrient Trend card — added inline since these classes are
+                   new and Dashboard.css wasn't provided to extend directly. */
+                .period-toggle {
+                    display: flex;
+                    gap: 4px;
+                    background: #f3f5f4;
+                    border-radius: 999px;
+                    padding: 3px;
+                }
+                .period-toggle .period-btn {
+                    border: none;
+                    background: transparent;
+                    color: #7c8b86;
+                    font-size: 12px;
+                    font-weight: 600;
+                    padding: 5px 12px;
+                    border-radius: 999px;
+                    cursor: pointer;
+                    transition: background 0.15s ease, color 0.15s ease;
+                }
+                .period-toggle .period-btn:hover {
+                    color: #1aae70;
+                }
+                .period-toggle .period-btn.active {
+                    background: #1aae70;
+                    color: #ffffff;
+                }
+                .nutrient-stats-row {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 24px;
+                    padding: 4px 4px 16px;
+                    border-bottom: 1px solid #eef2f0;
+                    margin-bottom: 12px;
+                }
+                .nutrient-stat {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 6px;
+                }
+                .nutrient-stat-label {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 6px;
+                    font-size: 12px;
+                    color: #7c8b86;
+                    font-weight: 600;
+                }
+                .nutrient-stat-label .dot {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 50%;
+                    display: inline-block;
+                }
+                .nutrient-stat-value-row {
+                    display: flex;
+                    align-items: baseline;
+                    gap: 8px;
+                }
+                .nutrient-stat-value-row strong {
+                    font-size: 20px;
+                    color: #1c2b27;
+                }
+                .trend-badge {
+                    font-size: 11px;
+                    font-weight: 700;
+                    color: #7c8b86;
+                }
+                .trend-badge.trend-up { color: #1aae70; }
+                .trend-badge.trend-down { color: #ff5e5e; }
+
+                /* Soil Snapshot — now only 2 rows (Moisture + Temp), so size
+                   them up and space them out to fill the card instead of
+                   leaving a big empty gap below. */
+                .snapshot-card {
+                    display: flex;
+                    flex-direction: column;
+                    height: 100%;
+                }
+                .snapshot-row-lg {
+                    flex: 1;
+                    display: flex;
+                    align-items: center;
+                    gap: 20px;
+                    padding: 28px 4px;
+                }
+                .snapshot-row-lg:first-of-type {
+                    border-bottom: 1px solid #eef2f0;
+                }
+                .snapshot-row-lg .ring-lg {
+                    width: 92px;
+                    height: 92px;
+                    font-size: 20px;
+                    font-weight: 700;
+                }
+                .snapshot-row-lg .snapshot-text-label {
+                    font-size: 15px;
+                }
+                .snapshot-value-lg {
+                    font-size: 30px !important;
+                }
+            </style>
 
             <!-- Weather -->
             <section class="weather-row">

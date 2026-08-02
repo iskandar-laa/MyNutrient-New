@@ -1,5 +1,6 @@
 const db = require("../firebase");
 const admin = require("firebase-admin");
+const { sendAlertEmail } = require("../mailer");
 
 const toNumberOrNull = (value) => {
   if (value === undefined || value === null || value === "") return null;
@@ -27,6 +28,72 @@ const formatSensorDoc = (doc) => {
     created_at: data.created_at ?? null
   };
 };
+
+// Don't re-send the same alert more than once every 30 minutes, even if
+// every incoming reading still meets the condition (e.g. it keeps raining).
+const ALERT_EMAIL_COOLDOWN_MS = 30 * 60 * 1000;
+
+/**
+ * Checks a saved reading against the same alert conditions the frontend's
+ * notification bell uses (rain, low pH). If any are active and we haven't
+ * already emailed this device recently, looks up the claiming user's email
+ * (stored on their users/{uid} doc at registration) and sends an alert.
+ *
+ * Runs fire-and-forget after the reading is saved — a failure here should
+ * never fail the sensor-data request itself.
+ */
+async function checkAndSendAlertEmail(deviceCode, reading) {
+  const alerts = [];
+
+  if (reading.rain) {
+    alerts.push("Rain has been detected at your device's location.");
+  }
+  if (reading.soil_ph !== null && reading.soil_ph !== undefined && reading.soil_ph < 6.0) {
+    alerts.push(`Soil pH is low (${reading.soil_ph}) — too acidic.`);
+  }
+
+  const alertStateRef = db.collection("alert_state").doc(deviceCode);
+
+  if (alerts.length === 0) {
+    // Conditions cleared — reset the cooldown so the *next* time an alert
+    // triggers, it emails right away instead of waiting out the old window.
+    await alertStateRef.delete().catch(() => {});
+    return;
+  }
+
+  const stateSnap = await alertStateRef.get();
+  const lastEmailAt = stateSnap.exists ? stateSnap.data().lastEmailAt?.toMillis?.() : null;
+
+  if (lastEmailAt && Date.now() - lastEmailAt < ALERT_EMAIL_COOLDOWN_MS) {
+    return; // already alerted recently for this device — skip
+  }
+
+  // Find who owns this device, and their email
+  const deviceSnap = await db.collection("authorized_devices").doc(deviceCode).get();
+  const ownerUid = deviceSnap.exists ? deviceSnap.data().owner : null;
+  if (!ownerUid) {
+    console.warn(`Alert email skipped: device ${deviceCode} has no owner`);
+    return;
+  }
+
+  const userSnap = await db.collection("users").doc(ownerUid).get();
+  const ownerEmail = userSnap.exists ? userSnap.data().email : null;
+  if (!ownerEmail) {
+    console.warn(`Alert email skipped: no email on file for user ${ownerUid}`);
+    return;
+  }
+
+  const subject = `MyNutrient Alert — ${deviceCode}`;
+  const message =
+    `Your device ${deviceCode} triggered the following alert(s):\n\n` +
+    alerts.map((a) => `- ${a}`).join("\n") +
+    `\n\nCheck your dashboard for full details.`;
+
+  await sendAlertEmail(ownerEmail, subject, message);
+
+  // Record that we just emailed, so the cooldown above applies going forward
+  await alertStateRef.set({ lastEmailAt: admin.firestore.FieldValue.serverTimestamp() });
+}
 
 const addSensorData = async (req, res) => {
   try {
@@ -107,6 +174,13 @@ const addSensorData = async (req, res) => {
         console.error("Error updating device_status:", statusError);
       }
     }
+
+    // Fire off an alert email if this reading warrants one (rain / low pH).
+    // Not awaited on purpose — email delivery shouldn't delay or fail the
+    // response back to the ESP32, which already got its data saved above.
+    checkAndSendAlertEmail(device_code, newData).catch((error) => {
+      console.error("Error checking/sending alert email:", error);
+    });
 
     res.status(201).json({
       message: "Sensor data saved successfully",

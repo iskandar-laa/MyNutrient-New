@@ -2,17 +2,16 @@ import { auth, db } from "./Firebase.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { doc, onSnapshot, setDoc, collection, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
-let phChart;
+let nutrientChart;
 let flatpickrInstance;
 let userPickedCustomRange = false; // becomes true once the user manually picks a range
-let phHistoryUnsubscribe = null;   // lets us stop listening to the old date range when it changes
 let currentUser = null;            // the signed-in user, needed when saving profile edits
 let pendingPhotoDataUrl = null;    // holds a newly-picked photo until "Save changes" is clicked
 let currentDeviceId = null;        // the device this account currently has claimed (authorized_devices doc id)
 let deviceQueryUnsubscribe = null; // listener on authorized_devices (owner == uid)
 let latestReadingUnsubscribe = null; // listener on the claimed device's sensor_data subcollection
-let currentRangeStart = null;      // currently selected pH chart range, so we can reload it if the device changes
-let currentRangeEnd = null;
+let nutrientTrendUnsubscribe = null; // listener behind the Phosphorus/Nitrogen/Potassium trend chart
+let currentNutrientPeriod = "live";  // "live" | "week" | "month" — which range the trend chart is showing
 
 const BACKEND_BASE_URL = "http://localhost:5000";
 const DEFAULT_RANGE_DAYS = 30; // how many days back the default "current" range should span
@@ -74,7 +73,7 @@ onAuthStateChanged(auth, async (user) => {
                     latestReadingUnsubscribe = null;
                 }
                 updateDashboardUI({});
-                updatePhChart([]);
+                updateNutrientChart([]);
                 return;
             }
 
@@ -104,11 +103,9 @@ onAuthStateChanged(auth, async (user) => {
                 console.error("Latest reading query error:", error);
             });
 
-            // Re-run the pH history query against the newly-resolved device,
-            // using whatever range is currently selected
-            if (currentRangeStart && currentRangeEnd) {
-                loadPhHistoryForRange(currentRangeStart, currentRangeEnd);
-            }
+            // Re-run the nutrient trend query against the newly-resolved
+            // device, using whatever period is currently selected
+            loadNutrientTrend(currentNutrientPeriod);
         }, (error) => {
             console.error("Device lookup query error:", error);
         });
@@ -119,43 +116,99 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 function initCharts() {
-    const ctxPh = document.getElementById("phBarChart")?.getContext("2d");
+    const ctx = document.getElementById("nutrientTrendChart")?.getContext("2d");
+    if (!ctx) return;
 
-    if (!ctxPh) return;
+    // Soft gradient fill under each line, matching each nutrient's existing
+    // color elsewhere on the dashboard (phosphorus orange, nitrogen blue,
+    // potassium purple)
+    const phosphorusFill = ctx.createLinearGradient(0, 0, 0, 220);
+    phosphorusFill.addColorStop(0, "rgba(255, 159, 67, 0.35)");
+    phosphorusFill.addColorStop(1, "rgba(255, 159, 67, 0)");
 
-    // Soft teal gradient fill under the line, matching the dashboard's card style
-    const fillGradient = ctxPh.createLinearGradient(0, 0, 0, 210);
-    fillGradient.addColorStop(0, "rgba(26, 174, 112, 0.28)");
-    fillGradient.addColorStop(1, "rgba(26, 174, 112, 0)");
+    const nitrogenFill = ctx.createLinearGradient(0, 0, 0, 220);
+    nitrogenFill.addColorStop(0, "rgba(76, 111, 255, 0.30)");
+    nitrogenFill.addColorStop(1, "rgba(76, 111, 255, 0)");
 
-    phChart = new Chart(ctxPh, {
+    const potassiumFill = ctx.createLinearGradient(0, 0, 0, 220);
+    potassiumFill.addColorStop(0, "rgba(155, 89, 245, 0.25)");
+    potassiumFill.addColorStop(1, "rgba(155, 89, 245, 0)");
+
+    nutrientChart = new Chart(ctx, {
         type: "line",
         data: {
-            labels: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
-            datasets: [{
-                data: [0, 0, 0, 0, 0, 0, 0],
-                borderColor: "#1aae70",
-                backgroundColor: fillGradient,
-                pointBackgroundColor: "#ffffff",
-                pointBorderColor: "#1aae70",
-                pointBorderWidth: 2,
-                pointRadius: 4,
-                pointHoverRadius: 6,
-                borderWidth: 3,
-                tension: 0.4,
-                fill: true
-            }]
+            labels: [],
+            datasets: [
+                {
+                    label: "Phosphorus",
+                    data: [],
+                    borderColor: "#ff9f43",
+                    backgroundColor: phosphorusFill,
+                    pointRadius: 3,
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: "#ff9f43",
+                    pointBorderColor: "#ffffff",
+                    pointBorderWidth: 1.5,
+                    borderWidth: 2.5,
+                    tension: 0.35,
+                    fill: true
+                },
+                {
+                    label: "Nitrogen",
+                    data: [],
+                    borderColor: "#4c6fff",
+                    backgroundColor: nitrogenFill,
+                    pointRadius: 3,
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: "#4c6fff",
+                    pointBorderColor: "#ffffff",
+                    pointBorderWidth: 1.5,
+                    borderWidth: 2.5,
+                    tension: 0.35,
+                    fill: true
+                },
+                {
+                    label: "Potassium",
+                    data: [],
+                    borderColor: "#9b59f5",
+                    backgroundColor: potassiumFill,
+                    pointRadius: 3,
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: "#9b59f5",
+                    pointBorderColor: "#ffffff",
+                    pointBorderWidth: 1.5,
+                    borderWidth: 2.5,
+                    tension: 0.35,
+                    fill: true
+                }
+            ]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
             plugins: {
-                legend: { display: false }
+                legend: {
+                    display: true,
+                    position: "top",
+                    align: "end",
+                    labels: {
+                        boxWidth: 8,
+                        boxHeight: 8,
+                        usePointStyle: true,
+                        color: "#7c8b86",
+                        font: { size: 11 }
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: (context) => `${context.dataset.label}: ${context.parsed.y} mg`
+                    }
+                }
             },
             scales: {
                 y: {
                     beginAtZero: true,
-                    max: 14,
                     grid: { color: "#eef2f0" },
                     ticks: { color: "#7c8b86", font: { size: 11 } }
                 },
@@ -183,24 +236,11 @@ function updateDashboardUI(data) {
     // Moisture is already a real percentage (0-100)
     updateCircularProgress("moistureRing", data.moisture || 0, data.moisture || 0, "#1aae70", "%");
 
-    // NPK values are mg/kg, not %. Scale ring fill to a 0-2000 mg/kg range, but show raw mg/kg as label
-    const maxNutrient = 2000; // adjust based on your sensor's realistic max range
-    const phosphorusPercent = ((data.phosphorus || 0) / maxNutrient) * 100;
-    const nitrogenPercent = ((data.nitrogen || 0) / maxNutrient) * 100;
-    const potassiumPercent = ((data.potassium || 0) / maxNutrient) * 100;
-
-    updateCircularProgress("phosphorusRing", data.phosphorus || 0, phosphorusPercent, "#ff9f43", " mg");
-    updateCircularProgress("nitrogenRing", data.nitrogen || 0, nitrogenPercent, "#4c6fff", " mg");
-    updateCircularProgress("potassiumRing", data.potassium || 0, potassiumPercent, "#9b59f5", " mg");
-
-    const phosphorusLabelEl = document.getElementById("kpiPhosphorus");
-    if (phosphorusLabelEl) phosphorusLabelEl.innerText = `${data.phosphorus ?? 0} mg`;
-
-    const nitrogenLabelEl = document.getElementById("kpiNitrogen");
-    if (nitrogenLabelEl) nitrogenLabelEl.innerText = `${data.nitrogen ?? 0} mg`;
-
-    const potassiumLabelEl = document.getElementById("kpiPotassium");
-    if (potassiumLabelEl) potassiumLabelEl.innerText = `${data.potassium ?? 0} mg`;
+    // Soil temperature isn't a percentage, so scale it against a realistic
+    // 0-50°C range just for the ring fill — the number shown is still the
+    // real °C value
+    const tempPercent = Math.min(((data.soil_temp || 0) / 50) * 100, 100);
+    updateCircularProgress("soilTempRing", data.soil_temp || 0, tempPercent, "#ff9f43", "°C");
 
     // Optional extra fields — only runs if these elements exist in your HTML
     const phEl = document.getElementById("kpiPh");
@@ -502,117 +542,134 @@ function startWeatherTracking() {
     );
 }
 
-// --- Soil pH history (real-time, tied to the selected date range) ---
+// --- Nutrient trend (Phosphorus / Nitrogen / Potassium, live + range) ---
 
-/**
- * Color-codes each bar by what the pH value actually means, instead of
- * an arbitrary alternating pattern:
- *  - below 6.0  -> too acidic
- *  - 6.0 - 7.5  -> healthy range
- *  - above 7.5  -> too alkaline
- */
-function getPhColor(ph) {
-    if (ph < 6.0) return "#ff5e5e";
-    if (ph > 7.5) return "#3498db";
-    return "#00b359";
-}
-
-function updatePhChart(readings) {
-    if (!phChart) return;
+function updateNutrientChart(readings) {
+    if (!nutrientChart) return;
 
     if (!readings.length) {
-        phChart.data.labels = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-        phChart.data.datasets[0].data = [0, 0, 0, 0, 0, 0, 0];
-        phChart.data.datasets[0].borderColor = "#c9d2ce";
-        phChart.data.datasets[0].pointBorderColor = "#c9d2ce";
-        phChart.update();
+        nutrientChart.data.labels = [];
+        nutrientChart.data.datasets.forEach((ds) => { ds.data = []; });
+        nutrientChart.update();
+        updateNutrientStats([]);
         return;
     }
-
-    const dayLabels = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-
-    // Only one reading so far (e.g. brand new device, or the selected range
-    // only covers a single day). A single point renders as a dot, not a
-    // line, so instead draw a flat line at that value across the week and
-    // only show the point on the day it actually belongs to.
-    if (readings.length === 1) {
-        const reading = readings[0];
-        const date = reading.created_at?.toDate ? reading.created_at.toDate() : new Date(reading.created_at);
-        const dayIndex = date.getDay();
-        const value = reading.soil_ph ?? 0;
-        const color = getPhColor(value);
-
-        phChart.data.labels = dayLabels;
-        phChart.data.datasets[0].data = dayLabels.map(() => value);
-        phChart.data.datasets[0].borderColor = color;
-        phChart.data.datasets[0].pointBorderColor = color;
-        phChart.data.datasets[0].pointRadius = dayLabels.map((_, i) => (i === dayIndex ? 5 : 0));
-        phChart.data.datasets[0].pointHoverRadius = dayLabels.map((_, i) => (i === dayIndex ? 6 : 0));
-        phChart.update();
-        return;
-    }
-
-    // Multiple readings: reset point sizes back to normal (in case a
-    // previous single-day render left them customized) before mapping data.
-    phChart.data.datasets[0].pointRadius = 4;
-    phChart.data.datasets[0].pointHoverRadius = 6;
 
     const labels = readings.map((r) => {
         const date = r.created_at?.toDate ? r.created_at.toDate() : new Date(r.created_at);
-        return dayLabels[date.getDay()];
+        // Live mode shows recent individual readings, so a time is more
+        // useful than a date; week/month ranges show one point per reading
+        // across multiple days, so a date reads better there.
+        return currentNutrientPeriod === "live"
+            ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            : date.toLocaleDateString([], { day: "2-digit", month: "2-digit" });
     });
 
-    const values = readings.map((r) => r.soil_ph ?? 0);
+    nutrientChart.data.labels = labels;
+    nutrientChart.data.datasets[0].data = readings.map((r) => r.phosphorus ?? 0);
+    nutrientChart.data.datasets[1].data = readings.map((r) => r.nitrogen ?? 0);
+    nutrientChart.data.datasets[2].data = readings.map((r) => r.potassium ?? 0);
+    nutrientChart.update();
 
-    // Color the line/fill by the most recent reading's health status
-    const latestColor = getPhColor(values[values.length - 1]);
-
-    phChart.data.labels = labels;
-    phChart.data.datasets[0].data = values;
-    phChart.data.datasets[0].borderColor = latestColor;
-    phChart.data.datasets[0].pointBorderColor = latestColor;
-    phChart.update();
+    updateNutrientStats(readings);
 }
 
 /**
- * Listens live to sensor_data within [startDate, endDate] and keeps the
- * pH chart updated in real time as new readings come in. Re-running this
- * (e.g. when the date filter changes) detaches the previous listener first.
+ * Updates the Phosphorus/Nitrogen/Potassium stat cards above the trend
+ * chart: latest value + a percent-change badge comparing the most recent
+ * reading against the oldest one currently in view.
  */
-function loadPhHistoryForRange(startDate, endDate) {
-    // Remember the selected range so it can be re-applied automatically if
-    // the claimed device resolves (or changes) after this was called.
-    currentRangeStart = startDate;
-    currentRangeEnd = endDate;
+function updateNutrientStats(readings) {
+    const fields = [
+        { key: "phosphorus", valueId: "nutrientStatPhosphorus", trendId: "nutrientTrendPhosphorus" },
+        { key: "nitrogen", valueId: "nutrientStatNitrogen", trendId: "nutrientTrendNitrogen" },
+        { key: "potassium", valueId: "nutrientStatPotassium", trendId: "nutrientTrendPotassium" }
+    ];
 
-    if (phHistoryUnsubscribe) {
-        phHistoryUnsubscribe();
-        phHistoryUnsubscribe = null;
+    fields.forEach(({ key, valueId, trendId }) => {
+        const valueEl = document.getElementById(valueId);
+        const trendEl = document.getElementById(trendId);
+        if (!valueEl || !trendEl) return;
+
+        if (!readings.length) {
+            valueEl.innerText = "0 mg";
+            trendEl.innerText = "--";
+            trendEl.className = "trend-badge";
+            return;
+        }
+
+        const latest = readings[readings.length - 1][key] ?? 0;
+        const first = readings[0][key] ?? 0;
+        valueEl.innerText = `${latest} mg`;
+
+        if (readings.length > 1 && first !== 0) {
+            const change = ((latest - first) / first) * 100;
+            const rounded = Math.round(Math.abs(change));
+            trendEl.innerText = `${change >= 0 ? "▲" : "▼"} ${rounded}%`;
+            trendEl.className = `trend-badge ${change >= 0 ? "trend-up" : "trend-down"}`;
+        } else {
+            trendEl.innerText = "--";
+            trendEl.className = "trend-badge";
+        }
+    });
+}
+
+/**
+ * Listens live to sensor_data for Phosphorus/Nitrogen/Potassium and keeps
+ * the trend chart + stat cards updated in real time.
+ *  - "live":  most recent 20 readings, regardless of date
+ *  - "week":  readings from the last 7 days
+ *  - "month": readings from the last 30 days
+ * Re-running this (e.g. switching periods, or the claimed device changing)
+ * detaches the previous listener first.
+ */
+function loadNutrientTrend(period = currentNutrientPeriod) {
+    currentNutrientPeriod = period;
+
+    if (nutrientTrendUnsubscribe) {
+        nutrientTrendUnsubscribe();
+        nutrientTrendUnsubscribe = null;
     }
 
     if (!currentDeviceId) {
         // No claimed device yet — nothing to query. The device listener will
         // call this again once a device is resolved.
-        updatePhChart([]);
+        updateNutrientChart([]);
         return;
     }
 
-    const rangeQuery = query(
-        collection(db, "authorized_devices", currentDeviceId, "sensor_data"),
-        where("created_at", ">=", startDate),
-        where("created_at", "<=", endDate),
-        orderBy("created_at", "asc"),
-        limit(50) // cap so a wide range doesn't try to chart hundreds of bars
-    );
+    let trendQuery;
 
-    phHistoryUnsubscribe = onSnapshot(
-        rangeQuery,
+    if (period === "live") {
+        trendQuery = query(
+            collection(db, "authorized_devices", currentDeviceId, "sensor_data"),
+            orderBy("created_at", "desc"),
+            limit(20)
+        );
+    } else {
+        const daysBack = period === "week" ? 7 : 30;
+        const end = new Date();
+        const start = new Date();
+        start.setDate(end.getDate() - daysBack);
+
+        trendQuery = query(
+            collection(db, "authorized_devices", currentDeviceId, "sensor_data"),
+            where("created_at", ">=", start),
+            where("created_at", "<=", end),
+            orderBy("created_at", "asc"),
+            limit(200) // cap so a wide range doesn't try to chart hundreds of points
+        );
+    }
+
+    nutrientTrendUnsubscribe = onSnapshot(
+        trendQuery,
         (snapshot) => {
-            const readings = snapshot.docs.map((d) => d.data());
-            updatePhChart(readings);
+            let readings = snapshot.docs.map((d) => d.data());
+            if (period === "live") readings = readings.reverse(); // desc -> chronological for the chart
+            updateNutrientChart(readings);
         },
         (error) => {
-            console.error("pH history query error:", error);
+            console.error("Nutrient trend query error:", error);
         }
     );
 }
@@ -644,8 +701,6 @@ function applyDateRange(startDate, endDate) {
         // `false` as 2nd arg = don't fire onChange again, we already updated the UI above
         flatpickrInstance.setDate([startDate, endDate], false);
     }
-
-    loadPhHistoryForRange(startDate, endDate);
 }
 
 // Calendar + Logout
@@ -664,8 +719,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (dateDisplay) {
                     dateDisplay.innerHTML = rangeText;
                 }
-
-                loadPhHistoryForRange(selectedDates[0], selectedDates[1]);
             }
         },
         onClose: function() {
@@ -675,10 +728,20 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // Set the visible text and load real pH data immediately on page load
+    // Set the visible text on page load
     applyDateRange(defaultStart, defaultEnd);
 
     document.getElementById("calendarTrigger")?.addEventListener("click", () => flatpickrInstance.open());
+
+    // Nutrient trend chart period toggle (Live / 1 Week / 1 Month)
+    document.querySelectorAll("#nutrientPeriodToggle .period-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            if (btn.classList.contains("active")) return;
+            document.querySelectorAll("#nutrientPeriodToggle .period-btn").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            loadNutrientTrend(btn.dataset.period);
+        });
+    });
 
     // Alert bell: toggle the dropdown, close it on an outside click
     const notificationBtn = document.getElementById("notificationBtn");
