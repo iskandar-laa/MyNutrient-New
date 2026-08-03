@@ -2,76 +2,108 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Welcome</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome - MYNUTRIENT</title>
     <link rel="icon" type="image/png" href="../Icon/logo.png">
+
+    <!-- Google Fonts & FontAwesome Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,900;1,900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
     <link rel="stylesheet" href="../Css/welcome.css">
 </head>
 
 <body>
 
-    <!-- NAVBAR -->
-    <header class="welcome-navbar">
-     <div class="welcome-brand">MYNUTRIENT</div>
-     
-        <div class="welcome-nav-buttons">
-            <a href="login.html" class="nav-btn">Login</a>
-            <a href="Register.html" class="nav-btn">Register</a>
-        </div>
-    </header>
+    <!-- MAIN CONTENT WRAPPER -->
+    <main class="main-container">
 
-    <!-- HERO -->
-    <section class="welcome-hero">
-        <div class="welcome-overlay"></div>
+        <!-- HERO (nav floats on top of this, full-screen background) -->
+        <section class="welcome-hero">
+            <div class="hero-bg"></div>
+            <div class="noise-overlay"></div>
+            <div class="welcome-overlay"></div>
 
-        <div class="welcome-hero-content">
-            <h1>
-                WELCOME<br>
-                TO<br>
-                MYNUTRIENT
-            </h1>
-            <p>Smart nutrient system for better farming decisions</p>
-        </div>
-    </section>
+            <!-- Floating pill NAVBAR, overlaid on the hero -->
+            <header class="welcome-navbar">
+                <div class="welcome-brand">
+                    <img src="../Icon/logo.png" alt="MYNUTRIENT Logo" class="brand-logo">
+                    <span>MYNUTRIENT</span>
+                </div>
 
-    <!-- ABOUT -->
-    <section class="about-section">
-        <h2>ABOUT US</h2>
+                <div class="welcome-nav-buttons">
+                    <a href="login.html" class="nav-btn btn-outline">Login</a>
+                    <a href="Register.html" class="nav-btn btn-solid">Register</a>
+                </div>
+            </header>
 
-        <p>
-            We are focused on helping farmers improve rice farming using smart technology.
-            Our system monitors soil nutrients, weather conditions, and farm data in real time
-            to support better farming decisions. We aim to help farmers use the right amount
-            of fertilizer, reduce nutrient loss, and increase crop productivity. Our goal is
-            to make farming more efficient, sustainable, and reliable for the future.
-        </p>
+            <div class="welcome-hero-content">
+                <div class="hero-grid">
+                    <div class="hero-headline">
+                        <h1 id="heroHeadline">
+                            <span class="pull-word">WELCOME</span>
+                            <span class="pull-word">TO</span>
+                            <span class="pull-word highlight">MYNUTRIENT<span class="accent-dot">.</span></span>
+                        </h1>
+                    </div>
 
-        <div class="about-footer">
-    
-    <div class="about-left">
-        <!-- LOGO -->
-        <div class="about-logo">
-            <img src="../Icon/logo.png" alt="MYNUTRIENT Logo">
-        </div>
+                    <div class="hero-side">
+                        <p id="heroSubtext" class="fade-up-el">
+                            Smart nutrient system for better farming decisions — monitor soil, weather,
+                            and crop health in real time.
+                        </p>
 
-        <!-- CONTACTS BELOW LOGO -->
-        <div class="contact-list">
-            <div class="contact-item">
-                <span>📞</span>
-                <small>010-2041348</small>
+                        <a href="Register.html" class="hero-cta fade-up-el" id="heroCta">
+                            Get Started
+                            <span class="hero-cta-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                    <polyline points="12 5 19 12 12 19"></polyline>
+                                </svg>
+                            </span>
+                        </a>
+                    </div>
+                </div>
             </div>
-            <div class="contact-item">
-                <span>📷</span>
-                <small>MYNUTRIENT</small>
-            </div>
-            <div class="contact-item">
-                <span>📘</span>
-                <small>MYNUTRIENT</small>
-            </div>
-        </div>
-    </div>
+        </section>
 
-</div>
-    </section>
+        <!-- ABOUT & FOOTER -->
+        <section class="about-section">
+            <div class="about-container">
+                <div class="about-text-content">
+                    <h2>ABOUT US</h2>
+                    <p>
+                        We are focused on helping farmers improve rice farming using smart technology.
+                        Our system monitors soil nutrients, weather conditions, and farm data in real time
+                        to support better farming decisions. We aim to help farmers use the right amount
+                        of fertilizer, reduce nutrient loss, and increase crop productivity.
+                    </p>
+                </div>
 
+                <!-- CONTACT / FOOTER INFO -->
+                <div class="about-footer">
+                    <div class="contact-list">
+                        <div class="contact-item">
+                            <i class="fa-solid fa-phone"></i>
+                            <span>010-2041348</span>
+                        </div>
+                        <div class="contact-item">
+                            <i class="fa-brands fa-instagram"></i>
+                            <span>MYNUTRIENT</span>
+                        </div>
+                        <div class="contact-item">
+                            <i class="fa-brands fa-facebook-f"></i>
+                            <span>MYNUTRIENT</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Handles the hero's entrance animation -->
+    <script src="../JavaScript/welcome.js"></script>
 </body>
 </html>

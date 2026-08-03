@@ -18,6 +18,80 @@
     <!-- Stylesheets -->
     <link rel="stylesheet" href="../Css/Dashboard.css">
     <link rel="stylesheet" href="../Css/Analysis.css">
+
+    <style>
+        /* Nutrient/Cost/Weather stat cards — replaces the old bar chart with
+           self-explanatory numbers instead of an unlabeled 0-100% scale. */
+        .stat-cards-row {
+            display: flex;
+            gap: 16px;
+            margin-top: 8px;
+        }
+        .stat-card {
+            flex: 1;
+            background: #f8faf9;
+            border-radius: 12px;
+            padding: 16px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .stat-card-head {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .stat-card-label {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            color: #7c8b86;
+        }
+        .stat-card-value {
+            font-size: 26px;
+            color: #1c2b27;
+            line-height: 1;
+        }
+        .stat-card-bar-track {
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: #eef2f0;
+            overflow: hidden;
+        }
+        .stat-card-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            transition: width 0.3s ease;
+        }
+        .stat-card-detail {
+            font-size: 12px;
+            color: #7c8b86;
+        }
+        .trend-chart-wrapper {
+            position: relative;
+            width: 100%;
+            height: 340px;
+            margin-top: 24px;
+        }
+
+        /* Risk Alert card — flagged red/amber only when the AI is actually
+           warning about something, instead of always looking identical to
+           the neutral cards around it. */
+        .ai-mini-card-warning {
+            background: #fdecec !important;
+            border: 1px solid #ffb3b3;
+        }
+        .ai-mini-card-warning span {
+            color: #c0392b !important;
+        }
+        .ai-mini-card-warning strong {
+            color: #c0392b !important;
+        }
+        .ai-mini-card-warning strong::before {
+            content: "⚠ ";
+        }
+    </style>
 </head>
 <body>
 
@@ -108,17 +182,49 @@
                     <div class="title-group">
                         <h4>MONTHLY ANALYSIS</h4>
                     </div>
-                    <button class="view-report-btn" id="refreshAiBtn">Refresh AI Report</button>
+                    <button class="view-report-btn" id="refreshAiBtn">Refresh DSS Report</button>
                 </div>
 
-                <div class="chart-wrapper">
-                    <canvas id="analysisDonutChart"></canvas>
+                <div class="stat-cards-row">
+                    <div class="stat-card">
+                        <div class="stat-card-head">
+                            <span class="dot nutrient"></span>
+                            <span class="stat-card-label">NUTRIENT</span>
+                        </div>
+                        <strong class="stat-card-value" id="statNutrientValue">0%</strong>
+                        <div class="stat-card-bar-track">
+                            <div class="stat-card-bar-fill" id="statNutrientBar" style="width:0%; background:#00b359;"></div>
+                        </div>
+                        <span class="stat-card-detail" id="statNutrientDetail">--</span>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-card-head">
+                            <span class="dot cost"></span>
+                            <span class="stat-card-label">COST</span>
+                        </div>
+                        <strong class="stat-card-value" id="statCostValue">0%</strong>
+                        <div class="stat-card-bar-track">
+                            <div class="stat-card-bar-fill" id="statCostBar" style="width:0%; background:#f1c40f;"></div>
+                        </div>
+                        <span class="stat-card-detail" id="statCostDetail">--</span>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-card-head">
+                            <span class="dot weather"></span>
+                            <span class="stat-card-label">WEATHER</span>
+                        </div>
+                        <strong class="stat-card-value" id="statWeatherValue">0%</strong>
+                        <div class="stat-card-bar-track">
+                            <div class="stat-card-bar-fill" id="statWeatherBar" style="width:0%; background:#3498db;"></div>
+                        </div>
+                        <span class="stat-card-detail" id="statWeatherDetail">--</span>
+                    </div>
                 </div>
 
-                <div class="analysis-legend">
-                    <div class="legend-item"><span class="dot nutrient"></span> NUTRIENT <span class="percent" id="legendNutrient">0%</span></div>
-                    <div class="legend-item"><span class="dot cost"></span> COST <span class="percent" id="legendCost">0%</span></div>
-                    <div class="legend-item"><span class="dot weather"></span> WEATHER <span class="percent" id="legendWeather">0%</span></div>
+                <div class="trend-chart-wrapper">
+                    <canvas id="statsTrendChart"></canvas>
                 </div>
             </section>
 
@@ -129,7 +235,7 @@
                         <h4>AI FERTILIZER RECOMMENDATION</h4>
                         <p class="sub-label">DAY-BY-DAY INSIGHT FROM REAL-TIME DEVICE DATA</p>
                     </div>
-                    <span class="ai-badge">Gemini</span>
+                    <span class="ai-badge">DECISION SUPPORT SYSTEM</span>
                 </div>
 
                 <div class="ai-status" id="aiStatus">Loading AI recommendation...</div>

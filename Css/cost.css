@@ -2,10 +2,13 @@
    COST PAGE - ONE PAGE LAYOUT (No Scroll)
 ========================================== */
 
-/* Lock the entire page from scrolling */
+/* Lock the entire page from scrolling — everything is sized to fit within
+   one screen instead. The topbar height is subtracted with extra buffer
+   (90px instead of its ~75px actual height) so small rendering differences
+   don't push content past the bottom edge. */
 body, .dashboard-container {
     height: 100vh;
-    overflow: hidden; 
+    overflow: hidden;
     margin: 0;
 }
 
@@ -13,16 +16,16 @@ body, .dashboard-container {
 .main-body {
     display: flex;
     flex-direction: column;
-    padding: 20px 24px;
-    height: calc(100vh - 75px); /* Subtract Topbar height */
-    overflow: hidden; 
+    padding: 12px 20px;
+    height: calc(100vh - 90px); /* extra buffer vs. the topbar's actual ~75px, so it fits even if the topbar renders slightly taller */
+    overflow: hidden;
 }
 
 /* ==========================================
    COST SUMMARY
 ========================================== */
 .cost-summary {
-    margin-bottom: 15px; 
+    margin-bottom: 10px; 
     flex-shrink: 0; /* Prevents the summary from shrinking when space is tight */
 }
 
@@ -31,7 +34,7 @@ body, .dashboard-container {
     background: linear-gradient(135deg, var(--accent-teal), #0f9c62);
     color: white;
     border-radius: var(--card-radius);
-    padding: 16px 20px; 
+    padding: 12px 18px; 
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -40,7 +43,7 @@ body, .dashboard-container {
 
 .summary-card h2 {
     margin: 0;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -48,8 +51,8 @@ body, .dashboard-container {
 }
 
 .summary-card h1 {
-    margin: 4px 0;
-    font-size: 26px; 
+    margin: 2px 0;
+    font-size: 22px; 
     font-weight: 800;
 }
 
@@ -68,7 +71,7 @@ body, .dashboard-container {
     border: 1px solid #eef2f0;
     border-radius: var(--card-radius);
     box-shadow: 0 10px 24px -18px rgba(20, 40, 35, 0.3);
-    padding: 16px 20px; 
+    padding: 12px 16px; 
     
     /* Flex magic: Forces this card to take up all remaining vertical space */
     flex: 1; 
@@ -81,7 +84,7 @@ body, .dashboard-container {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 12px; 
+    margin-bottom: 8px; 
     flex-shrink: 0;
 }
 
@@ -118,8 +121,8 @@ body, .dashboard-container {
 .weekdays {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
-    margin-bottom: 8px; 
-    gap: 8px; 
+    margin-bottom: 6px; 
+    gap: 6px; 
     flex-shrink: 0;
 }
 
@@ -138,8 +141,8 @@ body, .dashboard-container {
 .calendar-grid {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
-    grid-template-rows: repeat(6, 1fr); /* Automatically splits remaining height into 6 weeks */
-    gap: 8px; 
+    grid-template-rows: repeat(5, 1fr); /* was 6 — dropping 2 leading filler cells (see cost.js) means every month now needs at most 35 cells, i.e. 5 rows */
+    gap: 6px; 
     
     /* Takes up the rest of the calendar card space */
     flex: 1; 
@@ -151,8 +154,8 @@ body, .dashboard-container {
 ========================================== */
 .calendar-day {
     background: var(--card-white);
-    border-radius: 10px;
-    padding: 8px; 
+    border-radius: 8px;
+    padding: 4px 6px; 
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -162,6 +165,7 @@ body, .dashboard-container {
     height: 100%; /* Fill the grid cell entirely */
     box-sizing: border-box;
     min-width: 0;
+    overflow: hidden; /* clip rather than force the cell taller than its grid row if content is ever borderline */
 }
 
 .calendar-day:hover {
@@ -182,21 +186,21 @@ body, .dashboard-container {
 }
 
 .day-number {
-    font-size: 13px; 
+    font-size: 11px; 
     font-weight: 800;
     color: var(--text-dark);
     line-height: 1; 
 }
 
 .day-cost {
-    font-size: 15px; 
+    font-size: 12px; 
     font-weight: 800;
     color: var(--text-dark);
     line-height: 1;
 }
 
 .day-text {
-    font-size: 9px; 
+    font-size: 8px; 
     font-weight: 700;
     color: var(--text-muted);
     line-height: 1;

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700;900&display=swap');
 
 * {
   margin: 0;
@@ -6,140 +6,378 @@
   box-sizing: border-box;
 }
 
-/* 🚀 FORCE 1 SCREEN */
 html, body {
-  height: 100%;
-  overflow: hidden; /* ❌ remove scroll */
+  height: 100vh;
+  overflow-y: auto;
+  font-family: 'Inter', sans-serif;
+  background-color: #f8f9fa;
+  color: #2b2b2b;
 }
 
 body {
-  font-family: 'Inter', sans-serif;
-  background: #f5f5f0;
   display: flex;
   flex-direction: column;
 }
 
-/* NAVBAR */
-.welcome-navbar {
-  height: 70px;
-  background: #f3f3f3;
+.main-container {
+  flex: 1;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 40px;
-  border-top: 4px solid #5d7f3b;
-  flex-shrink: 0;
+  flex-direction: column;
 }
 
-.welcome-brand {
-  font-weight: 900;
-  font-size: 20px;
-}
-
-.welcome-nav-buttons {
-  display: flex;
-  gap: 15px;
-}
-
-.nav-btn {
-  background: black;
-  color: white;
-  border: none;
-  padding: 8px 22px;
-  border-radius: 8px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.nav-btn:hover {
-  background: #106018;
-}
-
-/* HERO (AUTO FIT) */
+/* ==========================================
+   HERO — full-screen, bottom-aligned content,
+   with a floating pill navbar overlaid on top
+========================================== */
 .welcome-hero {
-  flex: 1.2;
   position: relative;
-  background: url("https://images.unsplash.com/photo-1501004318641-b39e6451bec6") center/cover no-repeat;
+  height: 100vh;
+  min-height: 560px;
+  overflow: hidden;
   display: flex;
-  justify-content: center;
-  align-items: center;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  background: url("https://images.unsplash.com/photo-1501004318641-b39e6451bec6") center/cover no-repeat;
+  transform: scale(1.02); /* avoids a thin edge gap while overlays sit on top */
+}
+
+/* Subtle grain texture over the photo, matching the reference component's
+   noise-overlay layer — a tiny inline SVG turbulence pattern, no image asset needed */
+.noise-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
 }
 
 .welcome-overlay {
   position: absolute;
-  width: 100%;
-  height: 100%;
-  background: rgba(137, 168, 89, 0.2);
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 18, 6, 0.55) 0%, rgba(10, 18, 6, 0.15) 30%, rgba(10, 18, 6, 0.25) 60%, rgba(6, 12, 4, 0.75) 100%);
 }
 
+/* Floating pill NAVBAR — absolutely positioned over the hero instead of
+   pushing content down, matching the reference component's overlaid nav */
+.welcome-navbar {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  background: rgba(10, 10, 10, 0.92);
+  backdrop-filter: blur(6px);
+  padding: 12px 24px;
+  border-radius: 0 0 20px 20px;
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.5);
+}
+
+.welcome-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: 0.5px;
+  color: #f1f0e4;
+  white-space: nowrap;
+}
+
+.brand-logo {
+  height: 26px;
+  width: auto;
+  object-fit: contain;
+}
+
+.welcome-nav-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.nav-btn {
+  text-decoration: none;
+  padding: 8px 20px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 13px;
+  transition: all 0.2s ease;
+  display: inline-block;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.nav-btn.btn-solid {
+  background: #a3e635;
+  color: #0a1206;
+  border: 1px solid #a3e635;
+}
+
+.nav-btn.btn-solid:hover {
+  background: #bef264;
+  border-color: #bef264;
+}
+
+.nav-btn.btn-outline {
+  background: transparent;
+  color: #f1f0e4;
+  border: 1px solid rgba(241, 240, 228, 0.35);
+}
+
+.nav-btn.btn-outline:hover {
+  background: rgba(241, 240, 228, 0.1);
+  border-color: rgba(241, 240, 228, 0.6);
+}
+
+/* ==========================================
+   HERO CONTENT — big bottom-aligned headline
+   on the left, subtext + CTA on the right
+========================================== */
 .welcome-hero-content {
   position: relative;
-  text-align: center;
+  z-index: 2;
+  padding: 0 24px 40px;
 }
 
-.welcome-hero-content h1 {
+.hero-grid {
+  max-width: 1400px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+  align-items: end;
+}
+
+.hero-headline h1 {
   font-family: 'Playfair Display', serif;
-  font-size: 60px; /* reduced to fit */
   font-weight: 900;
-  color: black;
+  color: #f1f0e4;
+  line-height: 0.98;
+  letter-spacing: -0.01em;
+  font-size: clamp(2.4rem, 8vw, 6rem);
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
 }
 
-.welcome-hero-content p {
-  margin-top: 10px;
-  font-size: 16px;
+.hero-headline .highlight {
+  color: #a3e635;
 }
 
-/* ABOUT (FIT BELOW) */
+.accent-dot {
+  color: #f1f0e4;
+}
+
+/* Each word starts hidden/offset and gets revealed with a staggered delay
+   set by JS — this is the vanilla-CSS equivalent of the reference
+   component's word-by-word "pull up" motion effect */
+.pull-word {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(26px);
+  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  margin-right: 0.26em;
+}
+
+.pull-word.in-view {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.hero-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  max-width: 420px;
+}
+
+.hero-side p {
+  color: rgba(241, 240, 228, 0.85);
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 400;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+
+.hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  background: #a3e635;
+  color: #0a1206;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 6px 6px 6px 22px;
+  border-radius: 999px;
+  transition: gap 0.25s ease, background 0.25s ease;
+}
+
+.hero-cta:hover {
+  gap: 16px;
+  background: #bef264;
+}
+
+.hero-cta-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #0a1206;
+  color: #f1f0e4;
+  transition: transform 0.25s ease;
+}
+
+.hero-cta:hover .hero-cta-icon {
+  transform: scale(1.1);
+}
+
+.hero-cta-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Fade-up entrance for the subtext + CTA — plain-CSS equivalent of the
+   reference component's motion.p / motion.button fade-in */
+.fade-up-el {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fade-up-el.in-view {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (min-width: 900px) {
+  .hero-grid {
+    grid-template-columns: 8fr 4fr;
+    gap: 40px;
+  }
+}
+
+/* ==========================================
+   ABOUT SECTION
+========================================== */
 .about-section {
-  flex: 0.8;
-  background: #f2f2f0;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  padding: 30px 40px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.about-container {
+  max-width: 900px;
+  margin: 0 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.about-text-content {
   text-align: center;
-  padding: 20px;
+  margin-bottom: 20px;
 }
 
 .about-section h2 {
   font-family: 'Playfair Display', serif;
-  font-size: 28px;
-  margin-bottom: 10px;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #1a2310;
+  margin-bottom: 8px;
+  position: relative;
+  display: inline-block;
+}
+
+.about-section h2::after {
+  content: '';
+  display: block;
+  width: 40px;
+  height: 3px;
+  background: #5d7f3b;
+  margin: 6px auto 0;
+  border-radius: 2px;
 }
 
 .about-section p {
-  max-width: 700px;
-  margin: auto;
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.6;
-  font-weight: 600;
+  color: #4b5563;
+  font-weight: 400;
+  max-width: 780px;
 }
 
-/* FOOTER */
+/* FOOTER / CONTACTS */
 .about-footer {
-  margin-top: 15px;
+  width: 100%;
   display: flex;
-  justify-content: flex-start; /* move to LEFT */
-  align-items: flex-start;
+  justify-content: center;
+  padding-top: 10px;
+  border-top: 1px solid #f3f4f6;
 }
 
-/* Stack logo + contacts vertically */
-.about-left {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 15px;
-}
-
-/* Logo */
-.about-logo img {
-  width: 70px;
-}
-
-/* Contact list below logo */
 .contact-list {
   display: flex;
-  gap: 15px;
+  flex-wrap: wrap;
+  gap: 20px;
+  justify-content: center;
+  align-items: center;
 }
 
-/* Each contact item */
 .contact-item {
-  text-align: center;
-  font-weight: bold;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+  background: #f9fafb;
+  padding: 6px 14px;
+  border-radius: 20px;
+  border: 1px solid #e5e7eb;
+}
+
+.contact-item i {
+  color: #5d7f3b;
+  font-size: 14px;
+}
+
+/* ==========================================
+   RESPONSIVE
+========================================== */
+@media (max-width: 700px) {
+  .welcome-navbar {
+    width: calc(100% - 24px);
+    padding: 10px 16px;
+    gap: 12px;
+  }
+
+  .welcome-brand span {
+    display: none; /* logo alone is enough on narrow screens */
+  }
+
+  .nav-btn {
+    padding: 7px 14px;
+    font-size: 12px;
+  }
+
+  .welcome-hero-content {
+    padding: 0 18px 28px;
+  }
 }

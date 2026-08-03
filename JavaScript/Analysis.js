@@ -5,8 +5,8 @@ import { doc, onSnapshot, setDoc, collection, query, where, orderBy, limit, getD
 
 const BACKEND_BASE_URL = "http://localhost:5000";
 
-let analysisChart; 
 let currentUser = null;         
+let statsTrendChart;
 let pendingPhotoDataUrl = null; 
 
 // Track current selected dates for the refresh button
@@ -32,6 +32,7 @@ onAuthStateChanged(auth, async (user) => {
     }
 
     currentUser = user;
+    initStatsTrendChart();
 
     try {
         onSnapshot(doc(db, "users", user.uid), (userDocSnap) => {
@@ -108,10 +109,7 @@ onAuthStateChanged(auth, async (user) => {
             console.error("Device lookup query error:", error);
         });
 
-        // Initialize the chart empty
-        initChart();
-
-        // Load the initial AI recommendation + chart using the default dates
+        // Load the initial AI recommendation + stat cards using the default dates
         if (currentStartDate && currentEndDate) {
             await loadAiRecommendation(currentStartDate, currentEndDate);
             await loadChartData(currentStartDate, currentEndDate);
@@ -122,39 +120,92 @@ onAuthStateChanged(auth, async (user) => {
     }
 });
 
-function initChart() {
-    const ctx = document.getElementById("analysisDonutChart")?.getContext("2d");
+/**
+ * Renders the Nutrient / Cost / Weather stat cards. Each shows the percent
+ * (still useful as an at-a-glance signal) alongside a plain-language detail
+ * line with the real underlying numbers — e.g. "RM 42.00 of RM1000 cap"
+ * instead of just an unexplained "4%", so it's clear what's actually being
+ * measured without needing to guess from a bare bar chart.
+ */
+function updateStatCards(nutrient, cost, weather) {
+    const cards = [
+        { id: "statNutrient", ...nutrient },
+        { id: "statCost", ...cost },
+        { id: "statWeather", ...weather }
+    ];
+
+    cards.forEach(({ id, percent, detail }) => {
+        const valueEl = document.getElementById(`${id}Value`);
+        const detailEl = document.getElementById(`${id}Detail`);
+        const barEl = document.getElementById(`${id}Bar`);
+
+        const rounded = Math.round(percent);
+        if (valueEl) valueEl.innerText = `${rounded}%`;
+        if (detailEl) detailEl.innerText = detail;
+        if (barEl) barEl.style.width = `${Math.min(Math.max(rounded, 0), 100)}%`;
+    });
+}
+
+function initStatsTrendChart() {
+    const ctx = document.getElementById("statsTrendChart")?.getContext("2d");
     if (!ctx) return;
 
-    analysisChart = new Chart(ctx, {
-        type: "bar", 
+    statsTrendChart = new Chart(ctx, {
+        type: "line",
         data: {
-            labels: ["Nutrient", "Cost", "Weather"],
-            datasets: [{
-                label: "Weight (%)",
-                data: [0, 0, 0], 
-                backgroundColor: ["#00b359", "#f1c40f", "#3498db"],
-                borderRadius: 6, 
-                borderWidth: 0
-            }]
+            labels: [],
+            datasets: [
+                {
+                    label: "Nutrient",
+                    data: [],
+                    borderColor: "#00b359",
+                    backgroundColor: "transparent",
+                    pointRadius: 3,
+                    pointHoverRadius: 5,
+                    borderWidth: 2.5,
+                    tension: 0.3,
+                    spanGaps: true
+                },
+                {
+                    label: "Cost",
+                    data: [],
+                    borderColor: "#f1c40f",
+                    backgroundColor: "transparent",
+                    pointRadius: 3,
+                    pointHoverRadius: 5,
+                    borderWidth: 2.5,
+                    tension: 0.3,
+                    spanGaps: true
+                },
+                {
+                    label: "Weather",
+                    data: [],
+                    borderColor: "#3498db",
+                    backgroundColor: "transparent",
+                    pointRadius: 3,
+                    pointHoverRadius: 5,
+                    borderWidth: 2.5,
+                    tension: 0.3,
+                    spanGaps: true
+                }
+            ]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
             plugins: {
-                legend: { display: false },
+                legend: {
+                    display: true,
+                    position: "top",
+                    align: "end",
+                    labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true, color: "#7c8b86", font: { size: 11 } }
+                },
                 tooltip: {
                     callbacks: {
-                        // Each bar means something different, so label it accordingly
-                        // instead of the generic dataset name "Weight (%)".
                         label: (context) => {
-                            const barLabel = context.label; // "Nutrient" / "Cost" / "Weather"
                             const value = context.parsed.y;
-
-                            if (barLabel === "Weather") {
-                                return `Raining: ${value}%`;
-                            }
-                            return `${barLabel}: ${value}%`;
+                            return value === null ? `${context.dataset.label}: no data` : `${context.dataset.label}: ${Math.round(value)}%`;
                         }
                     }
                 }
@@ -162,38 +213,55 @@ function initChart() {
             scales: {
                 y: {
                     beginAtZero: true,
-                    max: 100, 
+                    max: 100,
                     grid: { color: "#eef2f0" },
                     ticks: { color: "#7c8b86", font: { size: 11 } }
                 },
                 x: {
                     grid: { display: false },
-                    ticks: { color: "#7c8b86", font: { size: 11 } }
+                    ticks: { color: "#7c8b86", font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }
                 }
             }
         }
     });
-
-    setLegendValues(0, 0, 0);
 }
 
-function updateChart(nutrient, cost, weather) {
-    if (!analysisChart) return;
-    
-    analysisChart.data.datasets[0].data = [nutrient, cost, weather];
-    analysisChart.update();
-    
-    setLegendValues(nutrient, cost, weather);
-}
+/**
+ * Plots one point per calendar day across [startDate, endDate] for each of
+ * the three stat cards, using the per-day breakdowns computed alongside
+ * their overall percentages. A day with no data for a given metric is left
+ * as a gap (spanGaps handles the visual continuity) rather than shown as 0,
+ * so "no reading that day" isn't confused with "0%".
+ */
+function updateStatsTrendChart(startDate, endDate, nutrientDaily, costDaily, weatherDaily) {
+    if (!statsTrendChart) return;
 
-function setLegendValues(nutrientPercent, costPercent, weatherPercent) {
-    const nutrientEl = document.getElementById("legendNutrient");
-    const costEl = document.getElementById("legendCost");
-    const weatherEl = document.getElementById("legendWeather");
+    const labels = [];
+    const nutrientData = [];
+    const costData = [];
+    const weatherData = [];
 
-    if (nutrientEl) nutrientEl.innerText = `${nutrientPercent}%`;
-    if (costEl) costEl.innerText = `${costPercent}%`;
-    if (weatherEl) weatherEl.innerText = `${weatherPercent}%`;
+    const cursor = new Date(startDate);
+    cursor.setHours(0, 0, 0, 0);
+    const end = new Date(endDate);
+    end.setHours(0, 0, 0, 0);
+
+    let safetyCounter = 0;
+    while (cursor <= end && safetyCounter < 366) {
+        const key = toDateKey(cursor);
+        labels.push(`${String(cursor.getDate()).padStart(2, "0")}/${String(cursor.getMonth() + 1).padStart(2, "0")}`);
+        nutrientData.push(key in nutrientDaily ? Math.round(nutrientDaily[key]) : null);
+        costData.push(key in costDaily ? Math.round(costDaily[key]) : null);
+        weatherData.push(key in weatherDaily ? weatherDaily[key] : null);
+        cursor.setDate(cursor.getDate() + 1);
+        safetyCounter++;
+    }
+
+    statsTrendChart.data.labels = labels;
+    statsTrendChart.data.datasets[0].data = nutrientData;
+    statsTrendChart.data.datasets[1].data = costData;
+    statsTrendChart.data.datasets[2].data = weatherData;
+    statsTrendChart.update();
 }
 
 // Formats a Date as YYYY-MM-DD, matching how dates are stored in the
@@ -208,7 +276,7 @@ function toDateKey(date) {
  * together. Returns 0 (and logs) if the query fails, instead of throwing.
  */
 async function loadNutrientPercent(startDate, endDate) {
-    if (!currentDeviceId) return 0; // no claimed device resolved yet
+    if (!currentDeviceId) return { percent: 0, detail: "No device claimed yet", daily: {} };
 
     try {
         const sensorQuery = query(
@@ -220,23 +288,42 @@ async function loadNutrientPercent(startDate, endDate) {
         );
         const sensorSnap = await getDocs(sensorQuery);
 
-        if (sensorSnap.empty) return 0;
+        if (sensorSnap.empty) return { percent: 0, detail: "No sensor readings in this range", daily: {} };
 
         const maxNutrient = 2000; // same scale as the dashboard's NPK rings
         let sumPercent = 0;
         let count = 0;
+        // Track per-day running totals so the trend chart can show one
+        // averaged point per day, not one point per raw reading.
+        const dayTotals = {}; // { "YYYY-MM-DD": { sum, count } }
+
         sensorSnap.forEach((docSnap) => {
             const d = docSnap.data();
             const nPct = ((d.nitrogen || 0) / maxNutrient) * 100;
             const pPct = ((d.phosphorus || 0) / maxNutrient) * 100;
             const kPct = ((d.potassium || 0) / maxNutrient) * 100;
-            sumPercent += (nPct + pPct + kPct) / 3;
+            const readingPercent = (nPct + pPct + kPct) / 3;
+            sumPercent += readingPercent;
             count++;
+
+            const dateKey = d.created_at?.toDate ? toDateKey(d.created_at.toDate()) : null;
+            if (dateKey) {
+                if (!dayTotals[dateKey]) dayTotals[dateKey] = { sum: 0, count: 0 };
+                dayTotals[dateKey].sum += readingPercent;
+                dayTotals[dateKey].count++;
+            }
         });
-        return count ? sumPercent / count : 0;
+
+        const daily = {};
+        Object.entries(dayTotals).forEach(([dateKey, { sum, count: c }]) => {
+            daily[dateKey] = sum / c;
+        });
+
+        const percent = count ? sumPercent / count : 0;
+        return { percent, detail: `Avg N-P-K across ${count} reading${count !== 1 ? "s" : ""}`, daily };
     } catch (error) {
         console.error("Nutrient chart data error (sensor_data query):", error);
-        return 0;
+        return { percent: 0, detail: "Couldn't load sensor data", daily: {} };
     }
 }
 
@@ -251,17 +338,26 @@ async function loadCostPercent(startKey, endKey) {
         );
         const costsSnap = await getDocs(costsQuery);
 
+        const costCap = 1000; // RM1000 -> 100%
         let totalSpending = 0;
+        const daily = {}; // { "YYYY-MM-DD": percentOfCapSpentThatDay }
+
         costsSnap.forEach((docSnap) => {
-            const amount = docSnap.data().amount;
-            if (typeof amount === "number") totalSpending += amount;
+            const data = docSnap.data();
+            const amount = data.amount;
+            if (typeof amount !== "number") return;
+
+            totalSpending += amount;
+            if (data.date) {
+                daily[data.date] = Math.min((amount / costCap) * 100, 100);
+            }
         });
 
-        const costCap = 1000; // RM1000 -> 100%
-        return Math.min((totalSpending / costCap) * 100, 100);
+        const percent = Math.min((totalSpending / costCap) * 100, 100);
+        return { percent, detail: `RM ${totalSpending.toFixed(2)} of RM${costCap} cap`, daily };
     } catch (error) {
         console.error("Cost chart data error (costs query):", error);
-        return 0;
+        return { percent: 0, detail: "Couldn't load cost data", daily: {} };
     }
 }
 
@@ -276,18 +372,25 @@ async function loadWeatherPercent(startKey, endKey) {
         );
         const weatherSnap = await getDocs(weatherQuery);
 
-        if (weatherSnap.empty) return 0;
+        if (weatherSnap.empty) return { percent: 0, detail: "No weather data in this range", daily: {} };
 
         let noRainDays = 0;
         let totalDays = 0;
+        const daily = {}; // { "YYYY-MM-DD": 100 (no rain) | 0 (rain) }
+
         weatherSnap.forEach((docSnap) => {
+            const data = docSnap.data();
             totalDays++;
-            if (!docSnap.data().rain) noRainDays++;
+            const noRain = !data.rain;
+            if (noRain) noRainDays++;
+            if (data.date) daily[data.date] = noRain ? 100 : 0;
         });
-        return totalDays ? (noRainDays / totalDays) * 100 : 0;
+
+        const percent = totalDays ? (noRainDays / totalDays) * 100 : 0;
+        return { percent, detail: `${noRainDays} of ${totalDays} day(s) with no rain`, daily };
     } catch (error) {
         console.error("Weather chart data error (weather_data query):", error);
-        return 0;
+        return { percent: 0, detail: "Couldn't load weather data", daily: {} };
     }
 }
 
@@ -298,17 +401,14 @@ async function loadChartData(startDate, endDate) {
     const startKey = toDateKey(startDate);
     const endKey = toDateKey(endDate);
 
-    const [nutrientPercent, costPercent, weatherPercent] = await Promise.all([
+    const [nutrient, cost, weather] = await Promise.all([
         loadNutrientPercent(startDate, endDate),
         loadCostPercent(startKey, endKey),
         loadWeatherPercent(startKey, endKey)
     ]);
 
-    updateChart(
-        Math.round(nutrientPercent),
-        Math.round(costPercent),
-        Math.round(weatherPercent)
-    );
+    updateStatCards(nutrient, cost, weather);
+    updateStatsTrendChart(startDate, endDate, nutrient.daily, cost.daily, weather.daily);
 }
 
 async function loadAiRecommendation(startDate, endDate) {
@@ -362,7 +462,23 @@ function renderAiRecommendation(data) {
     if (applicationTimingEl) applicationTimingEl.innerText = ai.fertilizer_recommendation?.application_timing || "--";
 
     const riskAlertEl = document.getElementById("aiRiskAlert");
-    if (riskAlertEl) riskAlertEl.innerText = ai.risk_alert || "--";
+    const riskCardEl = riskAlertEl?.closest(".ai-mini-card");
+    const riskText = ai.risk_alert || "--";
+    if (riskAlertEl) riskAlertEl.innerText = riskText;
+
+    if (riskCardEl) {
+        // Heuristic: only flag it visually if the AI isn't already saying
+        // there's nothing to worry about — avoids a permanently-red card
+        // when risk is low/none.
+        const lowered = riskText.trim().toLowerCase();
+        const soundsLow =
+            lowered === "--" ||
+            lowered.startsWith("no ") ||
+            lowered.startsWith("none") ||
+            lowered.startsWith("low ") ||
+            lowered.startsWith("minimal");
+        riskCardEl.classList.toggle("ai-mini-card-warning", !soundsLow);
+    }
 
     const reasoningEl = document.getElementById("aiReasoning");
     if (reasoningEl) reasoningEl.innerText = ai.fertilizer_recommendation?.reasoning || "--";

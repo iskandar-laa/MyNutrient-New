@@ -227,10 +227,17 @@ function generateCalendar() {
     const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
     const previousMonthDays = new Date(currentYear, currentMonth, 0).getDate();
 
+    // Drop up to 2 leading "previous month" filler cells — this trims most
+    // 31-day months down to 5 grid rows instead of 6, which is what makes
+    // the whole calendar fit on one screen without scrolling. Trade-off:
+    // the very first row's dates land 1-2 columns left of their true
+    // weekday, since the Sun-Sat header above isn't shifted to match.
+    const leadingDays = Math.max(0, firstDay - 2);
+
     totalMonth = 0; 
     totalTransactions = 0;
 
-    for (let i = firstDay; i > 0; i--) {
+    for (let i = leadingDays; i > 0; i--) {
         const div = document.createElement("div");
         div.className = "calendar-day other-month";
         div.innerHTML = `
@@ -271,7 +278,11 @@ function generateCalendar() {
         calendarGrid.appendChild(card);
     }
 
-    while (calendarGrid.children.length < 42) {
+    // Fill out to the next full row (multiple of 7) instead of always
+    // padding to a fixed 42 (6 rows) — since leading days are now trimmed,
+    // most months only need 35 cells (5 rows) total.
+    const targetCellCount = Math.ceil(calendarGrid.children.length / 7) * 7;
+    while (calendarGrid.children.length < targetCellCount) {
         const div = document.createElement("div");
         div.className = "calendar-day other-month";
         div.innerHTML = `

@@ -34,10 +34,7 @@ modalConfirmBtn?.addEventListener('click', async () => {
     if (!code) return alert("Please enter your Device Code.");
 
     try {
-        // Sign in FIRST — the device-code read below needs to run as an
-        // authenticated request (Firestore rules require auth to read
-        // authorized_devices), so checking it before sign-in always fails
-        // with "Missing or insufficient permissions".
+
         const result = await signInWithPopup(auth, currentProvider);
         const user = result.user;
         const { isNewUser } = getAdditionalUserInfo(result) || {};
@@ -64,9 +61,6 @@ modalConfirmBtn?.addEventListener('click', async () => {
         // Mark device as used
         await updateDoc(deviceRef, { isUsed: true, owner: user.uid });
 
-        // Only (re)write the profile doc for brand-new sign-ups — an
-        // existing account clicking this by mistake shouldn't have their
-        // profile overwritten
         if (isNewUser) {
             await setDoc(doc(db, "users", user.uid), {
                 fullName: user.displayName || "New Farmer",
@@ -99,10 +93,7 @@ document.getElementById('registerBtn')?.addEventListener('click', async () => {
 
     let user = null;
     try {
-        // Create the account FIRST — the device-code read below needs to run
-        // as an authenticated request (Firestore rules require auth to read
-        // authorized_devices), so checking it before sign-up always fails
-        // with "Missing or insufficient permissions".
+        
         const userCredential = await createUserWithEmailAndPassword(auth, email, password);
         user = userCredential.user;
 
@@ -110,10 +101,7 @@ document.getElementById('registerBtn')?.addEventListener('click', async () => {
         const deviceSnap = await getDoc(deviceRef);
 
         if (!deviceSnap.exists() || deviceSnap.data().isUsed) {
-            // createUserWithEmailAndPassword always creates a brand-new
-            // account (it fails if the email is already taken), so it's
-            // always safe to roll this one back on an invalid code —
-            // otherwise a bad code would leave an orphaned, device-less account.
+         
             await deleteUser(user).catch((e) => console.error("Rollback failed:", e));
             return alert("Invalid or already used Device Code.");
         }
