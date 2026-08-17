@@ -36,6 +36,11 @@ body, .dashboard-container {
 ========================================== */
 .analysis-card {
     padding: 20px;
+    /* The stat cards + dark trend chart below can add up to more than one
+       screen's worth of height depending on content — scroll internally
+       instead of silently clipping (the same fix that was needed on the
+       Cost page calendar, applied here proactively). */
+    overflow-y: auto;
 }
 
 .card-header {
@@ -69,34 +74,6 @@ body, .dashboard-container {
     box-shadow: 0 6px 12px -4px rgba(26, 174, 112, 0.5);
 }
 
-.chart-wrapper {
-    flex: 1;
-    min-height: 0; /* Crucial for the chart canvas to shrink properly inside the flexbox */
-    position: relative;
-}
-
-.analysis-legend {
-    display: flex;
-    justify-content: space-around;
-    margin-top: 15px;
-    padding-top: 15px;
-    border-top: 1px solid #eef2f0;
-}
-
-.legend-item {
-    font-size: 10px;
-    font-weight: 700;
-    color: var(--text-muted);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.legend-item .percent {
-    font-size: 14px;
-    color: var(--text-dark, #212b28);
-}
-
 .dot {
     width: 8px;
     height: 8px;
@@ -106,6 +83,61 @@ body, .dashboard-container {
 .dot.cost { background: #f1c40f; }
 .dot.weather { background: #3498db; }
 
+/* --- Nutrient/Cost/Weather stat cards --- */
+.stat-cards-row {
+    display: flex;
+    gap: 16px;
+    margin-top: 8px;
+}
+.stat-card {
+    flex: 1;
+    background: #f8faf9;
+    border-radius: 12px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.stat-card-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.stat-card-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: #7c8b86;
+}
+.stat-card-value {
+    font-size: 26px;
+    color: #1c2b27;
+    line-height: 1;
+}
+.stat-card-bar-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: #eef2f0;
+    overflow: hidden;
+}
+.stat-card-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.3s ease;
+}
+.stat-card-detail {
+    font-size: 12px;
+    color: #7c8b86;
+}
+
+.trend-chart-wrapper {
+    position: relative;
+    width: 100%;
+    flex: 1;
+    min-height: 260px;
+    margin-top: 18px;
+}
 
 /* ==========================================
    AI RECOMMENDATION CARD (Right Side)
@@ -195,6 +227,23 @@ body, .dashboard-container {
     color: var(--text-dark);
 }
 
+/* Risk Alert card — flagged red/amber only when the AI is actually warning
+   about something, instead of always looking identical to the neutral
+   cards around it. */
+.ai-mini-card-warning {
+    background: #fdecec !important;
+    border: 1px solid #ffb3b3;
+}
+.ai-mini-card-warning span {
+    color: #c0392b !important;
+}
+.ai-mini-card-warning strong {
+    color: #c0392b !important;
+}
+.ai-mini-card-warning strong::before {
+    content: "⚠ ";
+}
+
 /* Daily Insight Scroll Box */
 .ai-insight-list {
     margin: 0;
@@ -222,5 +271,22 @@ body, .dashboard-container {
         grid-template-columns: 1fr;
         height: auto;
         overflow: visible;
+    }
+}
+
+@media (max-width: 700px) {
+    .stat-cards-row {
+        flex-direction: column;
+        gap: 10px;
+    }
+    .stat-card {
+        padding: 12px 14px;
+    }
+    .stat-card-value {
+        font-size: 22px;
+    }
+    .trend-chart-wrapper {
+        height: 240px;
+        margin-top: 14px;
     }
 }

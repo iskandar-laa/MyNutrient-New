@@ -120,35 +120,15 @@ onAuthStateChanged(auth, async (user) => {
     }
 });
 
-/**
- * Renders the Nutrient / Cost / Weather stat cards. Each shows the percent
- * (still useful as an at-a-glance signal) alongside a plain-language detail
- * line with the real underlying numbers — e.g. "RM 42.00 of RM1000 cap"
- * instead of just an unexplained "4%", so it's clear what's actually being
- * measured without needing to guess from a bare bar chart.
- */
-function updateStatCards(nutrient, cost, weather) {
-    const cards = [
-        { id: "statNutrient", ...nutrient },
-        { id: "statCost", ...cost },
-        { id: "statWeather", ...weather }
-    ];
-
-    cards.forEach(({ id, percent, detail }) => {
-        const valueEl = document.getElementById(`${id}Value`);
-        const detailEl = document.getElementById(`${id}Detail`);
-        const barEl = document.getElementById(`${id}Bar`);
-
-        const rounded = Math.round(percent);
-        if (valueEl) valueEl.innerText = `${rounded}%`;
-        if (detailEl) detailEl.innerText = detail;
-        if (barEl) barEl.style.width = `${Math.min(Math.max(rounded, 0), 100)}%`;
-    });
-}
-
 function initStatsTrendChart() {
     const ctx = document.getElementById("statsTrendChart")?.getContext("2d");
     if (!ctx) return;
+
+    // One-time check at chart creation — on a narrow screen, "align: end"
+    // crowds all 3 legend dots together near the right edge instead of
+    // spreading them out, and the default tooltip padding/font eats a lot
+    // of the chart's limited width.
+    const isNarrow = window.matchMedia("(max-width: 700px)").matches;
 
     statsTrendChart = new Chart(ctx, {
         type: "line",
@@ -198,10 +178,19 @@ function initStatsTrendChart() {
                 legend: {
                     display: true,
                     position: "top",
-                    align: "end",
-                    labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true, color: "#7c8b86", font: { size: 11 } }
+                    align: isNarrow ? "center" : "end",
+                    labels: {
+                        boxWidth: isNarrow ? 6 : 8,
+                        boxHeight: isNarrow ? 6 : 8,
+                        usePointStyle: true,
+                        color: "#7c8b86",
+                        font: { size: isNarrow ? 10 : 11 }
+                    }
                 },
                 tooltip: {
+                    padding: isNarrow ? 6 : 8,
+                    titleFont: { size: isNarrow ? 11 : 13 },
+                    bodyFont: { size: isNarrow ? 10 : 12 },
                     callbacks: {
                         label: (context) => {
                             const value = context.parsed.y;
@@ -215,14 +204,43 @@ function initStatsTrendChart() {
                     beginAtZero: true,
                     max: 100,
                     grid: { color: "#eef2f0" },
-                    ticks: { color: "#7c8b86", font: { size: 11 } }
+                    ticks: { color: "#7c8b86", font: { size: isNarrow ? 10 : 11 } }
                 },
                 x: {
                     grid: { display: false },
-                    ticks: { color: "#7c8b86", font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }
+                    ticks: {
+                        color: "#7c8b86",
+                        font: { size: isNarrow ? 9 : 11 },
+                        maxRotation: 0,
+                        autoSkip: true,
+                        maxTicksLimit: isNarrow ? 5 : 8
+                    }
                 }
             }
         }
+    });
+}
+
+/**
+ * Renders the Nutrient / Cost / Weather stat cards. Each shows the percent
+ * alongside a plain-language detail line with the real underlying numbers.
+ */
+function updateStatCards(nutrient, cost, weather) {
+    const cards = [
+        { id: "statNutrient", ...nutrient },
+        { id: "statCost", ...cost },
+        { id: "statWeather", ...weather }
+    ];
+
+    cards.forEach(({ id, percent, detail }) => {
+        const valueEl = document.getElementById(`${id}Value`);
+        const detailEl = document.getElementById(`${id}Detail`);
+        const barEl = document.getElementById(`${id}Bar`);
+
+        const rounded = Math.round(percent);
+        if (valueEl) valueEl.innerText = `${rounded}%`;
+        if (detailEl) detailEl.innerText = detail;
+        if (barEl) barEl.style.width = `${Math.min(Math.max(rounded, 0), 100)}%`;
     });
 }
 
@@ -413,16 +431,31 @@ async function loadChartData(startDate, endDate) {
 
 async function loadAiRecommendation(startDate, endDate) {
     const statusEl = document.getElementById("aiStatus");
+
+    if (!currentDeviceId) {
+        if (statusEl) statusEl.innerText = "No device claimed yet — link a device to get an AI recommendation.";
+        return;
+    }
+
     if (statusEl) statusEl.innerText = "Loading AI recommendation...";
 
     try {
         let url = `${BACKEND_BASE_URL}/api/analysis/recommendation`;
-        
+        const params = new URLSearchParams();
+
         if (startDate && endDate) {
-            const startStr = startDate.toISOString();
-            const endStr = endDate.toISOString();
-            url += `?start=${startStr}&end=${endStr}`;
+            params.set("start", startDate.toISOString());
+            params.set("end", endDate.toISOString());
         }
+        // The backend has no other way to know which device belongs to
+        // this user — without this it was falling back to an old flat
+        // "sensor_data" collection nothing writes to anymore.
+        if (currentDeviceId) {
+            params.set("device_code", currentDeviceId);
+        }
+
+        const query = params.toString();
+        if (query) url += `?${query}`;
 
         const response = await fetch(url);
         const data = await response.json();
@@ -566,7 +599,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
                 
                 currentStartDate = selectedDates[0];
-                currentEndDate = selectedDates[1];
+                // flatpickr gives midnight (00:00:00) of the picked end
+                // day — used as-is, that excludes almost the entire end
+                // day from any ">=/<=" range query. Push it to the last
+                // instant of that day so "end date = today" actually means
+                // all of today, not just its very first second.
+                currentEndDate = new Date(selectedDates[1]);
+                currentEndDate.setHours(23, 59, 59, 999);
                 loadAiRecommendation(currentStartDate, currentEndDate);
                 loadChartData(currentStartDate, currentEndDate);
             }

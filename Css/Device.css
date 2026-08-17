@@ -652,6 +652,35 @@ svg {
     color: white;
 }
 
+.action-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* --- Multi-device grid additions --- */
+.status-tag-offline {
+    background: #ffeeee;
+    color: #ff5e5e;
+}
+
+.offline-notice {
+    color: #ff5e5e;
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+.power-warning {
+    color: #ff5e5e;
+    font-size: 11px;
+    margin-left: 6px;
+}
+
+.hardware-card.empty-state {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--text-muted);
+}
+
 /* --- Responsive --- */
 @media screen and (max-width: 800px) {
     body {

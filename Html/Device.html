@@ -86,44 +86,12 @@
                 </div>
             </header>
 
-            <section class="device-grid">
-                <div class="card hardware-card">
-                    <div class="card-top">
-                        <div class="info-group">
-                            <h4>Soil Node Sensor #1</h4>
-                            <p class="device-id">Device Code: <span id="displayDeviceCode">AGRI-FBED7</span></p>
-                        </div>
-                        <div class="status-tag">Connected</div>
-                    </div>
-
-                    <div class="metrics-list">
-                        <div class="metric-row">
-                            <div class="metric-label">
-                                <span>Battery Health</span>
-                                <span class="metric-value">88%</span>
-                            </div>
-                            <div class="bar-container">
-                                <div class="bar-fill battery" style="width: 88%;"></div>
-                            </div>
-                        </div>
-
-                        <div class="metric-row">
-                            <div class="metric-label">
-                                <span>WiFi Strength</span>
-                                <span class="metric-value">Excellent</span>
-                            </div>
-                            <div class="bar-container">
-                                <div class="bar-fill signal" style="width: 95%;"></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="card-bottom">
-                        <div class="sync-info">
-                            <small>Last Update: 2 minutes ago</small>
-                        </div>
-                        <button class="action-btn">Ping Hardware</button>
-                    </div>
+            <!-- Populated by Device.js — one card per device this account
+                 owns (renderDeviceGrid). Not a single-card-with-a-switcher
+                 anymore; every claimed device shows here, stacked. -->
+            <section class="device-grid" id="deviceGrid">
+                <div class="card hardware-card empty-state">
+                    <p>Loading devices...</p>
                 </div>
             </section>
         </main>

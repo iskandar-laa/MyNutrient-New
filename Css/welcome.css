@@ -42,7 +42,7 @@ body {
 .hero-bg {
   position: absolute;
   inset: 0;
-  background: url("https://images.unsplash.com/photo-1501004318641-b39e6451bec6") center/cover no-repeat;
+  background: url("https://images.unsplash.com/photo-1687839113303-123650f3f754?q=80&w=1632&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D") center/cover no-repeat;
   transform: scale(1.02); /* avoids a thin edge gap while overlays sit on top */
 }
 
@@ -63,6 +63,59 @@ body {
   background: linear-gradient(180deg, rgba(10, 18, 6, 0.55) 0%, rgba(10, 18, 6, 0.15) 30%, rgba(10, 18, 6, 0.25) 60%, rgba(6, 12, 4, 0.75) 100%);
 }
 
+/* Floating leaf/pollen particles drifting across the hero — populated by
+   welcome.js, which generates a randomized set so they don't all move in
+   lockstep. Sits above the overlay so they stay visible against the dark
+   gradient, below the nav/text content. */
+.particles-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.particle {
+  position: absolute;
+  top: var(--top, 50%);
+  left: -5%;
+  width: var(--size, 8px);
+  height: var(--size, 8px);
+  background: var(--color, rgba(241, 240, 228, 0.7));
+  border-radius: 60% 40% 55% 45% / 55% 45% 60% 40%; /* organic leaf-ish blob instead of a plain circle */
+  opacity: 0;
+  animation: particleDrift var(--duration, 18s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+@keyframes particleDrift {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: var(--max-opacity, 0.6);
+  }
+  50% {
+    transform: translate(55vw, var(--sway, -18px)) rotate(180deg);
+  }
+  92% {
+    opacity: var(--max-opacity, 0.6);
+  }
+  100% {
+    transform: translate(115vw, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .particle {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 /* Floating pill NAVBAR — absolutely positioned over the hero instead of
    pushing content down, matching the reference component's overlaid nav */
 .welcome-navbar {
@@ -75,11 +128,13 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 28px;
-  background: rgba(10, 10, 10, 0.92);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(6px);
   padding: 12px 24px;
   border-radius: 0 0 20px 20px;
-  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.5);
+  border: 1.5px solid #0a0a0a;
+  border-top: none; /* it's flush against the top edge of the screen, so a top border would just look like a stray line */
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.25);
 }
 
 .welcome-brand {
@@ -89,7 +144,7 @@ body {
   font-weight: 800;
   font-size: 16px;
   letter-spacing: 0.5px;
-  color: #f1f0e4;
+  color: #1a2310;
   white-space: nowrap;
 }
 
@@ -129,13 +184,13 @@ body {
 
 .nav-btn.btn-outline {
   background: transparent;
-  color: #f1f0e4;
-  border: 1px solid rgba(241, 240, 228, 0.35);
+  color: #1a2310;
+  border: 1px solid #d1d5db;
 }
 
 .nav-btn.btn-outline:hover {
-  background: rgba(241, 240, 228, 0.1);
-  border-color: rgba(241, 240, 228, 0.6);
+  background: #f3f4f6;
+  border-color: #9ca3af;
 }
 
 /* ==========================================
@@ -175,20 +230,19 @@ body {
   color: #f1f0e4;
 }
 
-/* Each word starts hidden/offset and gets revealed with a staggered delay
-   set by JS — this is the vanilla-CSS equivalent of the reference
-   component's word-by-word "pull up" motion effect */
+/* Each word is visible by default — welcome.js adds ".pre-animate" (hidden
+   state) immediately on load, then removes it shortly after to trigger this
+   transition. If the script ever fails to load for any reason, words simply
+   stay visible with no animation, instead of being stuck invisible forever. */
 .pull-word {
   display: inline-block;
-  opacity: 0;
-  transform: translateY(26px);
   transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
   margin-right: 0.26em;
 }
 
-.pull-word.in-view {
-  opacity: 1;
-  transform: translateY(0);
+.pull-word.pre-animate {
+  opacity: 0;
+  transform: translateY(26px);
 }
 
 .hero-side {
@@ -248,17 +302,15 @@ body {
   height: 16px;
 }
 
-/* Fade-up entrance for the subtext + CTA — plain-CSS equivalent of the
-   reference component's motion.p / motion.button fade-in */
+/* Fade-up entrance for the subtext + CTA — same fail-safe pattern: visible
+   by default, JS adds ".pre-animate" then removes it to trigger the fade. */
 .fade-up-el {
-  opacity: 0;
-  transform: translateY(20px);
   transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.fade-up-el.in-view {
-  opacity: 1;
-  transform: translateY(0);
+.fade-up-el.pre-animate {
+  opacity: 0;
+  transform: translateY(20px);
 }
 
 @media (min-width: 900px) {

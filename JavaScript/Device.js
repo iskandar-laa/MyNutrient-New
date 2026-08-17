@@ -4,7 +4,7 @@ import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/
 // Added: where, getDocs, runTransaction, serverTimestamp — needed for the
 // multi-device claim/list logic against the authorized_devices collection.
 import {
-    doc, onSnapshot, setDoc, collection, query, orderBy, limit,
+    doc, getDoc, onSnapshot, setDoc, collection, query, orderBy, limit,
     where, getDocs, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
@@ -19,20 +19,19 @@ const HEARTBEAT_STALE_MS = 20 * 60 * 1000; // 20 minutes
 
 let currentUser = null;         
 let pendingPhotoDataUrl = null; 
-
-let deviceStatusUnsubscribe = null; // detaches the previous device_status listener when the device code changes
-let currentDeviceCode = null;       // tracks which device_status doc we're subscribed to
-let lastSeenDate = null;            // JS Date of the most recent heartbeat, used by the staleness timer
 let liveCheckInterval = null;       // periodic timer that re-evaluates staleness even with no new snapshot
 
 // --- Multi-device support ---
-// A user can now own more than one authorized_devices doc (owner == uid).
-// userDevices holds that list; selectedDeviceCode is whichever one is
-// currently shown on screen (picked via the dropdown next to the device code).
-let userDevices = [];               // [{ id: "Test123", isUsed: true, owner: "...", addedAt: ... }, ...]
-let selectedDeviceCode = null;      // device code currently displayed on the dashboard
-let sensorAlertsUnsubscribe = null; // detaches the previous per-device sensor_data listener
-let currentAlertsDeviceCode = null; // tracks which device_code we're subscribed to for alerts
+// Every device this account owns gets its OWN card, rendered by
+// renderDeviceGrid() — not a single card with a dropdown switcher anymore.
+// Each card runs its own independent pair of listeners, tracked in these
+// Maps (keyed by device code) so one device's updates never touch another
+// card's DOM.
+let userDevices = [];                          // [{ id: "Test123", isUsed: true, owner: "...", addedAt: ... }, ...]
+const deviceStatusUnsubs = new Map();          // deviceCode -> unsubscribe fn (device_status listener)
+const deviceAlertsUnsubs = new Map();          // deviceCode -> unsubscribe fn (sensor_data listener)
+const deviceLastSeen = new Map();              // deviceCode -> JS Date | null, used by the staleness timer
+const latestReadings = new Map();              // deviceCode -> latest sensor_data doc, feeds the combined alert bell
 
 onAuthStateChanged(auth, async (user) => {
     if (!user) {
@@ -44,9 +43,13 @@ onAuthStateChanged(auth, async (user) => {
 
     // Runs independently of any Firestore listener — this is what actually
     // notices "the ESP32 stopped sending," since a device going silent
-    // produces no new snapshot event to react to.
+    // produces no new snapshot event to react to. Re-checks every card.
     if (!liveCheckInterval) {
-        liveCheckInterval = setInterval(refreshLiveStatus, 5000);
+        liveCheckInterval = setInterval(() => {
+            document.querySelectorAll('.hardware-card[data-device-code]').forEach((card) => {
+                refreshCardLiveState(card, card.dataset.deviceCode);
+            });
+        }, 5000);
     }
 
     onSnapshot(doc(db, "users", user.uid), (snap) => {
@@ -68,23 +71,16 @@ onAuthStateChanged(auth, async (user) => {
         }
     });
 
-    // Device selection is now sourced from authorized_devices (owner == uid)
-    // instead of a single users/{uid}.deviceCode field, so a user can have
-    // more than one. Loaded once on login, then re-run after a successful
-    // claim in the settings modal.
-    //
-    // The old sensor-reading alert listener used to live here as a single
-    // global query with no device filter — meaning alerts could show a
-    // reading from ANY user's ESP32, not just this user's own device. It's
-    // now per-device and lives in subscribeToSensorAlerts(), called from
-    // loadUserDevices() below whenever the selected device changes.
+    // Every device owned by this account is loaded and rendered as its own
+    // card — see renderDeviceGrid(). Re-run after a successful claim/unlink
+    // in the settings modal.
     loadUserDevices(user.uid);
 });
 
 /**
  * Queries authorized_devices for every doc owned by this user, then
- * (re)draws the dropdown switcher and picks which device to display.
- * Called once on login, and again after a successful device claim.
+ * (re)draws one card per device. Called once on login, and again after a
+ * successful claim/unlink in the settings modal.
  */
 async function loadUserDevices(uid) {
     const q = query(
@@ -94,89 +90,88 @@ async function loadUserDevices(uid) {
     const snap = await getDocs(q);
     userDevices = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-    renderDeviceSwitcher();
     renderSettingsDeviceList();
-
-    // Keep the previous selection if it's still valid, otherwise remember
-    // the user's last choice via localStorage, otherwise fall back to the
-    // first device.
-    const storageKey = `selectedDeviceCode_${uid}`;
-    const remembered = localStorage.getItem(storageKey);
-    const stillOwned = (code) => userDevices.some((dev) => dev.id === code);
-
-    if (selectedDeviceCode && stillOwned(selectedDeviceCode)) {
-        // keep current selection
-    } else if (remembered && stillOwned(remembered)) {
-        selectedDeviceCode = remembered;
-    } else {
-        selectedDeviceCode = userDevices[0]?.id || null;
-    }
-
-    if (selectedDeviceCode) {
-        localStorage.setItem(storageKey, selectedDeviceCode);
-    }
-
-    const deviceCodeEl = document.getElementById('displayDeviceCode');
-    if (deviceCodeEl) {
-        deviceCodeEl.innerText = selectedDeviceCode || "Not Registered";
-    }
-
-    const switcher = document.getElementById('deviceSwitcher');
-    if (switcher) switcher.value = selectedDeviceCode || "";
-
-    // WiFi signal and voltage still come from the live device_status doc
-    // (see subscribeToDeviceStatus), keyed to whichever device is selected.
-    subscribeToDeviceStatus(selectedDeviceCode);
-
-    // Alerts are now scoped to just this device's own readings, and only
-    // from the point this user claimed it — see subscribeToSensorAlerts.
-    const selectedDevice = userDevices.find((dev) => dev.id === selectedDeviceCode);
-    subscribeToSensorAlerts(selectedDeviceCode, selectedDevice?.addedAt || null);
+    renderDeviceGrid();
 }
 
 /**
- * Creates (once) a <select> next to the device code so the user can switch
- * which of their devices the dashboard is showing. Hidden entirely when
- * the user has 0 or 1 device, since there's nothing to switch between.
+ * Builds one .hardware-card per owned device inside #deviceGrid, tears
+ * down listeners for any device that's no longer owned (e.g. just
+ * unlinked), then (re)subscribes each remaining card to its own live
+ * device_status + latest sensor_data.
  */
-function renderDeviceSwitcher() {
-    const anchor = document.getElementById('displayDeviceCode');
-    if (!anchor) return;
+function renderDeviceGrid() {
+    const grid = document.getElementById('deviceGrid');
+    if (!grid) return;
 
-    let switcher = document.getElementById('deviceSwitcher');
+    const stillOwned = (code) => userDevices.some((dev) => dev.id === code);
 
-    if (userDevices.length <= 1) {
-        switcher?.remove();
+    for (const code of [...deviceStatusUnsubs.keys()]) {
+        if (stillOwned(code)) continue;
+        deviceStatusUnsubs.get(code)?.();
+        deviceStatusUnsubs.delete(code);
+        deviceAlertsUnsubs.get(code)?.();
+        deviceAlertsUnsubs.delete(code);
+        deviceLastSeen.delete(code);
+        latestReadings.delete(code);
+    }
+
+    if (!userDevices.length) {
+        grid.innerHTML = `
+            <div class="card hardware-card empty-state">
+                <p>No devices linked yet — add one from Settings.</p>
+            </div>
+        `;
+        refreshAlertsList();
         return;
     }
 
-    if (!switcher) {
-        switcher = document.createElement('select');
-        switcher.id = 'deviceSwitcher';
-        switcher.style.marginLeft = '8px';
-        switcher.style.fontSize = '12px';
-        switcher.style.padding = '2px 6px';
-        switcher.style.borderRadius = '6px';
-        anchor.insertAdjacentElement('afterend', switcher);
+    grid.innerHTML = userDevices.map((dev, i) => `
+        <div class="card hardware-card" data-device-code="${dev.id}">
+            <div class="card-top">
+                <div class="info-group">
+                    <h4>Soil Node Sensor #${i + 1}</h4>
+                    <p class="device-id">Device Code: <span class="display-device-code">${dev.id}</span></p>
+                    <div class="offline-notice" hidden>Sensor not sending data.</div>
+                </div>
+                <div class="status-tag live-status-tag">Checking...</div>
+            </div>
 
-        switcher.addEventListener('change', (event) => {
-            selectedDeviceCode = event.target.value;
-            if (currentUser) {
-                localStorage.setItem(`selectedDeviceCode_${currentUser.uid}`, selectedDeviceCode);
-            }
-            const deviceCodeEl = document.getElementById('displayDeviceCode');
-            if (deviceCodeEl) deviceCodeEl.innerText = selectedDeviceCode;
-            subscribeToDeviceStatus(selectedDeviceCode);
+            <div class="metrics-list">
+                <div class="metric-row">
+                    <div class="metric-label">
+                        <span>Battery Health</span>
+                        <span class="metric-value">--</span>
+                    </div>
+                    <div class="bar-container">
+                        <div class="bar-fill battery" style="width: 0%;"></div>
+                    </div>
+                </div>
 
-            const newlySelectedDevice = userDevices.find((dev) => dev.id === selectedDeviceCode);
-            subscribeToSensorAlerts(selectedDeviceCode, newlySelectedDevice?.addedAt || null);
-        });
-    }
+                <div class="metric-row">
+                    <div class="metric-label">
+                        <span>WiFi Strength</span>
+                        <span class="metric-value">--</span>
+                    </div>
+                    <div class="bar-container">
+                        <div class="bar-fill signal" style="width: 0%;"></div>
+                    </div>
+                </div>
+            </div>
 
-    switcher.innerHTML = userDevices
-        .map((dev) => `<option value="${dev.id}">${dev.id}</option>`)
-        .join('');
-    switcher.value = selectedDeviceCode || userDevices[0].id;
+            <div class="card-bottom">
+                <div class="sync-info">
+                    <small class="last-update-text">Last update: --</small>
+                </div>
+                <button class="action-btn ping-btn" type="button">Ping Hardware</button>
+            </div>
+        </div>
+    `).join('');
+
+    userDevices.forEach((dev) => {
+        subscribeToDeviceStatus(dev.id);
+        subscribeToSensorAlerts(dev.id, dev.addedAt || null);
+    });
 }
 
 /**
@@ -336,82 +331,60 @@ function renderSettingsDeviceList() {
 
 /**
  * Listens live to device_status/{deviceCode} — the doc your backend's
- * heartbeat endpoint upserts every time the ESP32 checks in. Re-running
- * this (e.g. if the user's registered device code changes) detaches the
- * previous listener first, same pattern as the pH history listener in
- * dashboard.js.
+ * heartbeat endpoint upserts every time the ESP32 checks in. One of these
+ * runs per device now, so each card updates independently. Guarded against
+ * double-subscribing the same device (renderDeviceGrid can re-run without
+ * that device actually changing).
  */
 function subscribeToDeviceStatus(deviceCode) {
-    if (deviceCode === currentDeviceCode) return; // already subscribed to the right doc
-    currentDeviceCode = deviceCode;
+    if (deviceStatusUnsubs.has(deviceCode)) return;
 
-    if (deviceStatusUnsubscribe) {
-        deviceStatusUnsubscribe();
-        deviceStatusUnsubscribe = null;
-    }
-
-    if (!deviceCode) {
-        lastSeenDate = null;
-        refreshLiveStatus();
-        return;
-    }
-
-    deviceStatusUnsubscribe = onSnapshot(
+    const unsub = onSnapshot(
         doc(db, "device_status", deviceCode),
         (snap) => {
+            const card = document.querySelector(`.hardware-card[data-device-code="${deviceCode}"]`);
+            if (!card) return;
+
             if (!snap.exists()) {
-                lastSeenDate = null;
-                refreshLiveStatus();
+                deviceLastSeen.set(deviceCode, null);
+                refreshCardLiveState(card, deviceCode);
                 return;
             }
 
             const status = snap.data();
-
-            lastSeenDate = status.last_seen?.toDate ? status.last_seen.toDate() : null;
+            deviceLastSeen.set(deviceCode, status.last_seen?.toDate ? status.last_seen.toDate() : null);
 
             if (status.wifi_rssi !== undefined && status.wifi_rssi !== null) {
                 const rssi = status.wifi_rssi;
                 const quality = rssi < 0 ? rssiToQuality(rssi) : rssi;
-                updateMetricBar('signal', quality, rssi < 0 ? `${rssi} dBm` : null);
+                updateMetricBar(card, 'signal', quality, rssi < 0 ? `${rssi} dBm` : null);
             }
 
             if (status.voltage !== undefined && status.voltage !== null) {
-                updateVoltage(status.voltage);
+                updateVoltage(card, status.voltage);
             }
 
-            refreshLiveStatus();
+            refreshCardLiveState(card, deviceCode);
         },
         (error) => {
-            console.error("device_status listener error:", error);
+            console.error(`device_status listener error (${deviceCode}):`, error);
         }
     );
+
+    deviceStatusUnsubs.set(deviceCode, unsub);
 }
 
 /**
- * Listens for the latest sensor_data reading for ONE specific device,
- * instead of the old global "most recent reading from any device"
- * query. Readings now live in authorized_devices/{deviceCode}/sensor_data
- * (a subcollection) rather than a flat top-level collection — matches
- * the security rules, which check read access via the parent device's
- * owner. Also takes `since` (the device's authorized_devices.addedAt) so
- * a newly-claimed device shows no alerts from before this user owned it —
- * the "looks new" reset. Re-running this (device switch, or after a
- * claim/unlink) detaches the previous listener first, same pattern as
- * subscribeToDeviceStatus above.
+ * Listens for the latest sensor_data reading for ONE device. Readings live
+ * in authorized_devices/{deviceCode}/sensor_data (a subcollection), not a
+ * flat top-level collection — matches the security rules, which check read
+ * access via the parent device's owner. `since` (the device's
+ * authorized_devices.addedAt) means a newly-claimed device shows no alerts
+ * from before this user owned it. Feeds both this card's "last update"
+ * text and the shared topbar alert bell (via latestReadings + refreshAlertsList).
  */
 function subscribeToSensorAlerts(deviceCode, since) {
-    if (deviceCode === currentAlertsDeviceCode) return; // already subscribed to the right device
-    currentAlertsDeviceCode = deviceCode;
-
-    if (sensorAlertsUnsubscribe) {
-        sensorAlertsUnsubscribe();
-        sensorAlertsUnsubscribe = null;
-    }
-
-    if (!deviceCode) {
-        updateAlerts({}); // no device selected — clear any stale alerts
-        return;
-    }
+    if (deviceAlertsUnsubs.has(deviceCode)) return;
 
     const constraints = [
         collection(db, "authorized_devices", deviceCode, "sensor_data"),
@@ -421,119 +394,51 @@ function subscribeToSensorAlerts(deviceCode, since) {
     }
     constraints.push(orderBy("created_at", "desc"), limit(1));
 
-    const sensorQuery = query(...constraints);
-
-    sensorAlertsUnsubscribe = onSnapshot(
-        sensorQuery,
+    const unsub = onSnapshot(
+        query(...constraints),
         (snapshot) => {
-            if (!snapshot.empty) {
-                updateAlerts(snapshot.docs[0].data());
-            } else {
-                updateAlerts({}); // no readings yet for this device since it was claimed
+            const reading = snapshot.empty ? null : snapshot.docs[0].data();
+            latestReadings.set(deviceCode, reading);
+
+            const card = document.querySelector(`.hardware-card[data-device-code="${deviceCode}"]`);
+            const lastUpdateEl = card?.querySelector('.last-update-text');
+            if (lastUpdateEl) {
+                const ts = reading?.created_at?.toDate ? reading.created_at.toDate() : null;
+                lastUpdateEl.textContent = ts ? `Last update: ${formatRelativeTime(ts)}` : 'Last update: no data yet';
             }
+
+            refreshAlertsList();
         },
         (error) => {
-            console.error("sensor_data alerts listener error:", error);
+            console.error(`sensor_data alerts listener error (${deviceCode}):`, error);
         }
     );
+
+    deviceAlertsUnsubs.set(deviceCode, unsub);
 }
 
 /**
- * Re-evaluates live/offline based on how long it's been since the last
- * heartbeat, and updates the badge + bars accordingly. Called both when a
- * new heartbeat arrives and on a 5s timer, since a device going silent
+ * Re-evaluates one card's live/offline state based on how long it's been
+ * since its last heartbeat. Called both when that device's status doc
+ * updates and on a 5s timer for every card, since a device going silent
  * doesn't fire a new Firestore snapshot on its own.
  */
-function refreshLiveStatus() {
-    const isLive = !!lastSeenDate && (Date.now() - lastSeenDate.getTime()) < HEARTBEAT_STALE_MS;
+function refreshCardLiveState(card, deviceCode) {
+    const lastSeen = deviceLastSeen.get(deviceCode);
+    const isLive = !!lastSeen && (Date.now() - lastSeen.getTime()) < HEARTBEAT_STALE_MS;
 
-    updateLiveBadge(isLive);
+    const tag = card.querySelector('.live-status-tag');
+    if (tag) {
+        tag.textContent = isLive ? 'Connected' : 'Offline';
+        tag.classList.toggle('status-tag-offline', !isLive);
+    }
 
-    const signalBar = document.querySelector('.bar-fill.signal');
-    const batteryBar = document.querySelector('.bar-fill.battery');
-
-    [signalBar, batteryBar].forEach((bar) => {
-        if (!bar) return;
+    card.querySelectorAll('.bar-fill').forEach((bar) => {
         bar.style.opacity = isLive ? "1" : "0.35";
     });
 
-    const signalValueEl = signalBar?.closest('.metric-row')?.querySelector('.metric-value');
-    const batteryValueEl = batteryBar?.closest('.metric-row')?.querySelector('.metric-value');
-
-    if (!isLive) {
-        if (signalValueEl && !signalValueEl.dataset.offlineTagged) {
-            signalValueEl.dataset.offlineTagged = "1";
-        }
-        if (batteryValueEl && !batteryValueEl.dataset.offlineTagged) {
-            batteryValueEl.dataset.offlineTagged = "1";
-        }
-    } else {
-        if (signalValueEl) delete signalValueEl.dataset.offlineTagged;
-        if (batteryValueEl) delete batteryValueEl.dataset.offlineTagged;
-    }
-}
-
-/**
- * Creates (once) and updates a small "● Live" / "● Offline" badge next to
- * the device code. If your Device.html already has an element with id
- * "deviceLiveBadge", this reuses it instead of creating a new one.
- */
-function updateLiveBadge(isLive) {
-    let badge = document.getElementById('deviceLiveBadge');
-
-    if (!badge) {
-        // Anchor after the switcher when it exists (multi-device users),
-        // otherwise after the plain device code label, so the badge always
-        // ends up after whichever one is currently visible.
-        const anchor = document.getElementById('deviceSwitcher') || document.getElementById('displayDeviceCode');
-        if (!anchor) return;
-
-        badge = document.createElement('span');
-        badge.id = 'deviceLiveBadge';
-        badge.style.marginLeft = '8px';
-        badge.style.fontSize = '11px';
-        badge.style.fontWeight = '600';
-        badge.style.padding = '2px 8px';
-        badge.style.borderRadius = '10px';
-        anchor.insertAdjacentElement('afterend', badge);
-    }
-
-    if (isLive) {
-        badge.innerText = '● Live';
-        badge.style.color = '#1aae70';
-        badge.style.backgroundColor = 'rgba(26, 174, 112, 0.12)';
-    } else {
-        badge.innerText = '● Offline';
-        badge.style.color = '#ff5e5e';
-        badge.style.backgroundColor = 'rgba(255, 94, 94, 0.12)';
-    }
-
-    updateOfflineNotice(isLive);
-}
-
-/**
- * Shows/hides a "Sensor not sending data" line under the device code when
- * the heartbeat has gone stale.
- */
-function updateOfflineNotice(isLive) {
-    const anchor = document.getElementById('displayDeviceCode');
-    if (!anchor) return;
-
-    let notice = document.getElementById('deviceOfflineNotice');
-
-    if (!isLive) {
-        if (!notice) {
-            notice = document.createElement('div');
-            notice.id = 'deviceOfflineNotice';
-            notice.style.color = '#ff5e5e';
-            notice.style.fontSize = '12px';
-            notice.style.marginTop = '4px';
-            notice.innerText = 'Sensor not sending data.';
-            anchor.insertAdjacentElement('afterend', notice);
-        }
-    } else if (notice) {
-        notice.remove();
-    }
+    const notice = card.querySelector('.offline-notice');
+    if (notice) notice.hidden = isLive;
 }
 
 function rssiToQuality(rssi) {
@@ -542,28 +447,28 @@ function rssiToQuality(rssi) {
     return 2 * (rssi + 100);
 }
 
-function updateMetricBar(type, value, rawLabel = null) {
-    const bar = document.querySelector(`.bar-fill.${type}`);
-    const textValue = bar?.closest('.metric-row').querySelector('.metric-value');
+function updateMetricBar(card, type, value, rawLabel = null) {
+    const bar = card.querySelector(`.bar-fill.${type}`);
+    const textValue = bar?.closest('.metric-row')?.querySelector('.metric-value');
 
     if (bar && textValue) {
         bar.style.width = `${value}%`;
 
         if (type === 'battery') {
-            textValue.innerText = `${value}%`;
+            textValue.textContent = `${value}%`;
         } else {
             let label;
             if (value > 80) label = "Excellent";
             else if (value > 50) label = "Good";
             else label = "Weak";
 
-            textValue.innerText = rawLabel ? `${label} (${rawLabel})` : label;
+            textValue.textContent = rawLabel ? `${label} (${rawLabel})` : label;
         }
     }
 }
 
-function updateVoltage(voltage) {
-    const bar = document.querySelector('.bar-fill.battery');
+function updateVoltage(card, voltage) {
+    const bar = card.querySelector('.bar-fill.battery');
     const row = bar?.closest('.metric-row');
     const textValue = row?.querySelector('.metric-value');
 
@@ -574,7 +479,7 @@ function updateVoltage(voltage) {
     const percent = Math.min(Math.max(((voltage - 10) / 4) * 100, 0), 100);
     bar.style.width = `${percent}%`;
 
-    textValue.innerText = `${voltage.toFixed(1)} V`;
+    textValue.textContent = `${voltage.toFixed(1)} V`;
     bar.style.backgroundColor = isLow ? "#ff5e5e" : "";
 
     if (row) {
@@ -583,15 +488,72 @@ function updateVoltage(voltage) {
             if (!warningEl) {
                 warningEl = document.createElement('span');
                 warningEl.className = 'power-warning';
-                warningEl.style.color = '#ff5e5e';
-                warningEl.style.fontSize = '11px';
-                warningEl.style.marginLeft = '6px';
                 row.appendChild(warningEl);
             }
-            warningEl.innerText = `⚠ Below ${MIN_VOLTAGE}V minimum`;
+            warningEl.textContent = `⚠ Below ${MIN_VOLTAGE}V minimum`;
         } else if (warningEl) {
             warningEl.remove();
         }
+    }
+}
+
+function formatRelativeTime(date) {
+    const mins = Math.round((Date.now() - date.getTime()) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins} minute${mins === 1 ? '' : 's'} ago`;
+    const hrs = Math.round(mins / 60);
+    if (hrs < 24) return `${hrs} hour${hrs === 1 ? '' : 's'} ago`;
+    const days = Math.round(hrs / 24);
+    return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
+/**
+ * The REAL ping: no way to reach out and wake a sleeping ESP32 from a
+ * webpage — there's no push channel to the device. What this can honestly
+ * do is fetch the freshest device_status + sensor_data straight from
+ * Firestore right now (bypassing any cached listener state) and report
+ * what's actually there, instead of the old fake "always reachable" alert.
+ */
+async function pingDevice(deviceCode, button) {
+    const originalText = button.textContent;
+    button.textContent = 'Pinging...';
+    button.disabled = true;
+
+    try {
+        const statusSnap = await getDoc(doc(db, "device_status", deviceCode));
+        const lastSeen = statusSnap.exists() && statusSnap.data().last_seen?.toDate
+            ? statusSnap.data().last_seen.toDate()
+            : null;
+        const isLive = !!lastSeen && (Date.now() - lastSeen.getTime()) < HEARTBEAT_STALE_MS;
+
+        const sensorSnap = await getDocs(query(
+            collection(db, "authorized_devices", deviceCode, "sensor_data"),
+            orderBy("created_at", "desc"),
+            limit(1)
+        ));
+        const reading = sensorSnap.empty ? null : sensorSnap.docs[0].data();
+
+        if (isLive && reading) {
+            alert(
+                `${deviceCode} is reachable.\n` +
+                `Last heartbeat: ${formatRelativeTime(lastSeen)}\n` +
+                `Latest reading — pH: ${reading.soil_ph ?? '--'}, Moisture: ${reading.moisture ?? '--'}%, Temp: ${reading.soil_temp ?? '--'}°C`
+            );
+        } else if (reading) {
+            const ts = reading.created_at?.toDate ? reading.created_at.toDate() : null;
+            alert(
+                `${deviceCode} hasn't sent a heartbeat recently and may be offline.\n` +
+                (ts ? `Its last known reading was ${formatRelativeTime(ts)}.` : 'No timestamp on its last reading.')
+            );
+        } else {
+            alert(`${deviceCode} hasn't sent any sensor data yet.`);
+        }
+    } catch (error) {
+        console.error("Ping error:", error);
+        alert(`Couldn't check ${deviceCode} — ${error.message}`);
+    } finally {
+        button.textContent = originalText;
+        button.disabled = false;
     }
 }
 
@@ -771,21 +733,29 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    document.querySelector(".action-btn")?.addEventListener("click", function() {
-        this.innerText = "Pinging...";
-        this.style.opacity = "0.7";
-        setTimeout(() => {
-            this.innerText = "Ping Hardware";
-            this.style.opacity = "1";
-            alert("Hardware is reachable!");
-        }, 1500);
+    // Cards are rendered dynamically (one per device), so this is a
+    // delegated listener on the grid rather than binding to a single
+    // static button.
+    document.getElementById('deviceGrid')?.addEventListener('click', (event) => {
+        const btn = event.target.closest('.ping-btn');
+        if (!btn) return;
+        const card = btn.closest('.hardware-card[data-device-code]');
+        if (!card) return;
+        pingDevice(card.dataset.deviceCode, btn);
     });
 });
 
 // ===============================
 // GLOBAL ALERTS LOGIC
 // ===============================
-function updateAlerts(data) {
+/**
+ * Rebuilds the topbar alert bell from every device's latest reading
+ * (latestReadings, kept current by subscribeToSensorAlerts). Now that
+ * there's a card per device instead of one selected device, an alert on
+ * ANY of them should surface here — each line is prefixed with which
+ * device it's from.
+ */
+function refreshAlertsList() {
     const dot = document.getElementById("notificationDot");
     const btn = document.getElementById("notificationBtn");
     const list = document.getElementById("notificationList");
@@ -794,13 +764,18 @@ function updateAlerts(data) {
 
     const alerts = [];
 
-    if (data.rain) {
-        alerts.push("Rain detected at the device location.");
-    }
+    userDevices.forEach((dev) => {
+        const data = latestReadings.get(dev.id);
+        if (!data) return;
 
-    if (data.soil_ph !== undefined && data.soil_ph !== null && data.soil_ph < 6.0) {
-        alerts.push(`Soil pH is low (${data.soil_ph}) — too acidic.`);
-    }
+        if (data.rain) {
+            alerts.push(`${dev.id}: Rain detected at the device location.`);
+        }
+
+        if (data.soil_ph !== undefined && data.soil_ph !== null && data.soil_ph < 6.0) {
+            alerts.push(`${dev.id}: Soil pH is low (${data.soil_ph}) — too acidic.`);
+        }
+    });
 
     dot.style.display = alerts.length ? "block" : "none";
     btn.title = alerts.length ? `${alerts.length} active alert(s)` : "No active alerts";

@@ -35,12 +35,7 @@ function toDateKey(isoString) {
   return d.toISOString().split("T")[0]; // YYYY-MM-DD
 }
 
-/**
- * Collapses raw sensor readings (which can be many per day) into one
- * averaged row per calendar day. This keeps the history sized sanely for a
- * month-long range (~30 rows instead of hundreds) and gives Gemini exactly
- * one row per day to write a daily_insight entry for.
- */
+
 function aggregateByDay(readings) {
   const byDay = new Map();
 

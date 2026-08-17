@@ -8,9 +8,9 @@ import { doc, onSnapshot, setDoc, deleteDoc, collection, query, where, orderBy, 
 let currentUser = null;
 let pendingPhotoDataUrl = null;
 
-let currentDeviceId = null;          // the device this account has claimed (authorized_devices doc id)
-let deviceQueryUnsubscribe = null;   // listener on authorized_devices (owner == uid)
-let latestReadingUnsubscribe = null; // listener on the claimed device's sensor_data subcollection (for alerts)
+let currentDeviceId = null;          
+let deviceQueryUnsubscribe = null;   
+let latestReadingUnsubscribe = null; 
 
 // Check authentication and load profile
 onAuthStateChanged(auth, async (user) => {
@@ -38,11 +38,8 @@ onAuthStateChanged(auth, async (user) => {
             }
         });
 
-        // Find the device this account has claimed (authorized_devices where
-        // owner == uid), then listen live to that device's sensor_data
-        // subcollection for alerts — matching the ownership model Device.js,
-        // dashboard.js, and Analysis.js use, instead of a flat top-level
-        // collection.
+    
+    
         const deviceQuery = query(
             collection(db, "authorized_devices"),
             where("owner", "==", user.uid)
@@ -127,19 +124,11 @@ function resizeImageFile(file, maxSize = 160) {
     });
 }
 
-// ===============================
-// MONTHLY COST CALENDAR LOGIC
-// ===============================
 
-// Expense data array — kept in sync with Firestore by loadMonthCosts()
 const expenses = [];
 let costsUnsubscribe = null;
 
-/**
- * Subscribes to this user's cost entries for the given month and keeps
- * `expenses` + the calendar UI in sync in real time. Called whenever the
- * visible month changes (initial load, prev/next, or the topbar date picker).
- */
+
 function loadMonthCosts(year, month) {
     if (!currentUser) return;
 
